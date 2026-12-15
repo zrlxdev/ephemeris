@@ -1,0 +1,66 @@
+// Walks through every screen in French and reports words left in English, missing sentences and text that is cut off.
+// In the browser console at /web/index.html?access=granted&lang=fr :  (await import('/dev/french-test.js')).run()
+import { steady } from './click-test.js';
+import { FR } from '/web/js/fr.js';
+import { current, missing } from '/web/js/words.js';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const all = (s, r = document) => [...r.querySelectorAll(s)];
+// English sentences whose French is different, with their holes as "anything".
+const english = Object.keys(FR).filter(k => !'#='.includes(k[0]) && FR[k] !== k).map(k => new RegExp(`^${k.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\\?\{\d\\?\}/g, '.+')}$`));
+// Sentences made only of holes and signs match anything.
+const sure = english.filter(r => /[A-Za-z]{2,}/.test(r.source.replace(/\.\+/g, '')));
+const SMALL = /\b(the|this|that|with|your|from|note is|and|notes? linked|links?|today|open|show|hide|write|edited|cards?|boards?|calendars?|folder|untitled|done|doing)\b/i;
+
+export async function run() {
+  const stood = await steady(), { app } = window, left = new Map(), cut = new Map(), seen = new Set();
+  // Names and texts that come from the sample notes, calendars and events, in English on purpose.
+  const own = text => [...app.index.notes.values(), ...app.index.boards.values()].some(n => text.includes(n.name)) || window.mock.events.some(e => text.includes(e.title)) || /Switch to English|^(Work|Family|Holidays|Projects|Daily|Guide|home|planning|iCloud|Google|My vault|Supplier|Before spring|needs|example\.com|Boards$)/.test(text);
+  const scan = place => {
+    const texts = [];
+    for (const el of all('body *')) {
+      if (el.closest('.reader, .editor, .tile-text, .result-text, .card-body, .links span, #tree, svg') || !el.checkVisibility?.()) continue;
+      for (const n of el.childNodes) if (n.nodeType === 3 && n.data.trim()) texts.push(n.data.trim());
+      for (const a of ['aria-label', 'title', 'placeholder']) if (el.getAttribute(a)) texts.push(el.getAttribute(a));
+      if (el.matches('button, label, h1, h2, h3, th, legend, small, .hint, p') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 1 && getComputedStyle(el).overflow !== 'visible' && !own(el.textContent)) cut.set(`${place}: ${el.textContent.trim().slice(0, 60)}`, [el.scrollWidth, el.clientWidth]);
+    }
+    for (const text of texts) {
+      seen.add(text);
+      if (own(text)) continue;
+      if (sure.some(r => r.test(text)) || SMALL.test(text)) left.set(text.slice(0, 110), place);
+    }
+    const page = document.documentElement;
+    if (page.scrollWidth > innerWidth + 1) cut.set(`${place}: the page is wider than the window`, [page.scrollWidth, innerWidth]);
+    const bar = document.querySelector('.bar'), kids = bar && all('.bar > *:not([hidden])').filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
+    for (let i = 1; kids && i < kids.length; i++) if (kids[i].left < kids[i - 1].right - 1 || kids[i].right > innerWidth) { cut.set(`${place}: the top bar overlaps`, i); break; }
+  };
+  const close = () => { for (const d of all('dialog[open]').reverse()) d.close(); };
+  const garden = 'Projects/Garden redesign.md';
+  if (app.map.settings.paused) app.run('galaxy.motion');
+  app.show('map'); await wait(400); scan('galaxie'); app.setPanel('side', true); app.renderSide(); await wait(200); scan('galaxie, filtres');
+  app.explore(garden); await wait(400); scan('autour d\'une note'); app.map.select(app.map.nodes.find(n => n.id === garden)); await wait(200); scan('note choisie'); app.map.select(null); app.map.set({ around: false, centre: null });
+  app.map.set({ folder: 'Nulle part' }); await wait(200); scan('galaxie vide'); app.map.clear?.(); app.setPanel('side', false);
+  app.openNote(garden); app.setMode('read'); await wait(300); scan('note'); app.setMode('write'); await wait(200); scan('écriture');
+  app.openNote('Projects/Plant list.md'); app.setMode('read'); await wait(300); scan('note 2');
+  app.state.current = null; app.notes.show(null); await wait(60); scan('aucune note'); app.openNote(garden);
+  app.show('calendar'); app.calendar.setMode('week'); await wait(400); scan('semaine'); app.calendar.setMode('month'); await wait(400); scan('mois'); app.calendar.setMode('week');
+  app.openBoard(null); await wait(200); scan('tableaux'); app.openBoard('Boards/Garden ideas.canvas'); app.setPanel('side', true); await wait(500); scan('tableau');
+  for (const n of app.boards.board.nodes) { app.boards.pick([n.id]); await wait(90); scan(`carte ${n.type}`); }
+  app.boards.pick(app.boards.board.nodes.map(n => n.id)); await wait(90); scan('plusieurs cartes'); app.boards.pick([]);
+  app.boards.wire = 'e1'; app.boards.paint?.(); await wait(90); scan('liaison'); app.boards.wire = null;
+  for (const mode of ['list', 'cards', 'status']) { app.openLibrary(); document.querySelector(`[data-mode=${mode}]`).click(); await wait(200); scan(`bibliothèque, ${mode}`); }
+  app.library.only({ text: 'zzqq' }); app.library.render(); await wait(60); scan('bibliothèque, rien'); app.library.only({}); app.library.render();
+  app.openNote(garden); app.setPanel('side', true); await wait(200);
+  for (const id of ['find', 'shortcuts', 'calendars', 'event.new', 'folder.new', 'board.new', 'note.rename', 'note.move', 'note.board', 'note.status']) { app.run(id); await wait(350); scan(`fenêtre ${id}`); close(); await wait(60); }
+  app.run('calendars'); await wait(200); for (const b of all('.setup .switch button')) { b.click(); await wait(60); scan(`réglages, ${b.textContent}`); } document.querySelector('.setup form button[type=submit]').click(); await wait(80); scan('réglages, adresse vide'); close();
+  app.run('find'); await wait(200); const q = document.querySelector('.palette input'); for (const v of ['garden', '#home', 'zzqq', 'statut']) { q.value = v; q.dispatchEvent(new Event('input')); await wait(60); scan(`recherche ${v}`); } close();
+  for (const path of [garden, 'Boards/Garden ideas.canvas']) { const items = app.noteActions(path).map(i => i.label); for (const l of items) if (sure.some(r => r.test(l))) left.set(l, 'menu'); }
+  for (const p of [garden, 'Projects/Budget.md']) { app.trashNote(p); await wait(150); scan('corbeille'); close(); }
+  app.trashFolder('Projects'); await wait(150); scan('corbeille, dossier'); close();
+  app.showEvent((await app.cal.events(app.state.day, new Date(+app.state.day + 86400000)))[0]); await wait(150); scan('événement'); close();
+  // The message of the stand-in for the Mac side stays in English.
+  window.mock.full = true; app.setProperty('Projects/Budget.md', 'status', 'À faire'); await wait(800); scan('non enregistré');
+  const bar = !document.querySelector('#unsaved').hidden && document.querySelector('#unsaved').textContent; window.mock.full = false; document.querySelector('#unsaved .primary')?.click(); await wait(300);
+  const saved = document.querySelector('#unsaved').hidden && window.mock.files.get('Projects/Budget.md').content.includes('À faire');
+  document.querySelector('#start').hidden = true; app.welcome('Le dossier du coffre est introuvable : ~/Notes'); await wait(200); scan('accueil'); document.querySelector('#start').hidden = true; document.querySelector('#start').replaceChildren(); document.querySelector('#app').hidden = false;
+  return { language: current(), html: document.documentElement.lang, width: innerWidth, texts: seen.size, missing: [...missing], english: Object.fromEntries(left), cut: Object.fromEntries(cut), bar, saved, stood };
+}
