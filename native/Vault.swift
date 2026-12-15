@@ -1,0 +1,144 @@
+import AppKit
+import CoreServices
+
+/// File access, limited to one folder. Every path from the page is relative and checked here.
+final class Vault {
+    let root: URL
+    private let realRoot: String
+    private var stream: FSEventStreamRef?
+    private var onChange: (() -> Void)?
+    private let fm = FileManager.default
+
+    init(root: URL) throws {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isFolder), isFolder.boolValue else {
+            throw Problem("The vault folder is missing: {0}", root.path)
+        }
+        self.root = root.standardizedFileURL
+        realRoot = root.resolvingSymlinksInPath().path
+    }
+
+    deinit { stopWatching() }
+
+    func url(_ path: String) throws -> URL {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !path.isEmpty, !parts.contains(where: { $0.isEmpty || $0.hasPrefix(".") }), !path.contains("\0") else {
+            throw Problem("This name cannot be used: {0}", path)
+        }
+        let target = root.appendingPathComponent(path)
+        // Resolve the closest existing parent so a symbolic link cannot lead outside the vault.
+        var existing = target
+        while !fm.fileExists(atPath: existing.path) && existing.path.count > root.path.count { existing.deleteLastPathComponent() }
+        let real = existing.resolvingSymlinksInPath().path
+        guard real == realRoot || real.hasPrefix(realRoot + "/") else { throw Problem("This file is outside the vault.") }
+        return target
+    }
+
+    private static func kind(_ path: String) -> String? { [".md", ".canvas"].first { path.lowercased().hasSuffix($0) } }
+
+    private func noteURL(_ path: String) throws -> URL {
+        guard Self.kind(path) != nil else { throw Problem("Notes must end in .md and boards in .canvas") }
+        return try url(path)
+    }
+
+    private func mtime(_ url: URL) -> Double {
+        let date = (try? fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
+        return ((date?.timeIntervalSince1970 ?? 0) * 1000).rounded()
+    }
+
+    /// Lists the vault. Content is returned only for notes and boards whose date differs from `known`.
+    func scan(known: [String: Double]) throws -> [String: Any] {
+        var notes: [[String: Any]] = [], boards: [[String: Any]] = [], folders: [String] = [], assets: [String] = [], unreadable: [String] = []
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
+        guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
+            throw Problem("The vault folder cannot be read. Check its permissions in Finder.")
+        }
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        for case let item as URL in walker {
+            let full = item.standardizedFileURL.path
+            guard full.hasPrefix(prefix) else { continue }
+            let path = String(full.dropFirst(prefix.count))
+            let info = try? item.resourceValues(forKeys: Set(keys))
+            if info?.isDirectory == true { folders.append(path); continue }
+            guard info?.isRegularFile == true else { continue }
+            guard let kind = Self.kind(path) else { assets.append(path); continue }
+            let date = mtime(item)
+            var entry: [String: Any] = ["path": path, "mtime": date]
+            if known[path] != date {
+                guard let text = try? String(contentsOf: item, encoding: .utf8) else { unreadable.append(path); continue }
+                entry["content"] = text
+            }
+            if kind == ".md" { notes.append(entry) } else { boards.append(entry) }
+        }
+        return ["notes": notes, "boards": boards, "folders": folders, "assets": assets, "unreadable": unreadable]
+    }
+
+    func create(_ path: String, _ content: String) throws -> [String: Any] {
+        let target = try noteURL(path)
+        guard !fm.fileExists(atPath: target.path) else { throw Problem("{0} already exists here.", target.lastPathComponent) }
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(content.utf8).write(to: target, options: .withoutOverwriting)
+        return ["mtime": mtime(target)]
+    }
+
+    /// Writes only if the file is still the one the page last saw.
+    func write(_ path: String, _ content: String, expected: Double?) throws -> [String: Any] {
+        let target = try noteURL(path)
+        if fm.fileExists(atPath: target.path) {
+            let now = mtime(target)
+            if let expected, abs(now - expected) >= 1 {
+                let disk = try String(contentsOf: target, encoding: .utf8)
+                if disk != content { return ["conflict": true, "content": disk, "mtime": now] }
+            }
+        } else if expected != nil {
+            return ["missing": true]
+        } else {
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        try Data(content.utf8).write(to: target, options: .atomic)
+        return ["mtime": mtime(target)]
+    }
+
+    func rename(_ from: String, _ to: String) throws -> [String: Any] {
+        let source = try url(from), target = try url(to)
+        let caseOnly = source.path.lowercased() == target.path.lowercased()
+        guard caseOnly || !fm.fileExists(atPath: target.path) else { throw Problem("{0} already exists there.", target.lastPathComponent) }
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.moveItem(at: source, to: target)
+        return ["mtime": mtime(target)]
+    }
+
+    func trash(_ path: String) throws {
+        try fm.trashItem(at: try url(path), resultingItemURL: nil)
+    }
+
+    func createFolder(_ path: String) throws {
+        let target = try url(path)
+        guard !fm.fileExists(atPath: target.path) else { throw Problem("A folder named {0} already exists here.", target.lastPathComponent) }
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+    }
+
+    func watch(_ change: @escaping () -> Void) {
+        onChange = change
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
+            guard let info else { return }
+            Unmanaged<Vault>.fromOpaque(info).takeUnretainedValue().onChange?()
+        }
+        guard let created = FSEventStreamCreate(nil, callback, &context, [root.path] as CFArray,
+                                                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.6,
+                                                FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents)) else { return }
+        FSEventStreamSetDispatchQueue(created, .main)
+        FSEventStreamStart(created)
+        stream = created
+    }
+
+    func stopWatching() {
+        onChange = nil
+        guard let stream else { return }
+        FSEventStreamStop(stream)
+        FSEventStreamInvalidate(stream)
+        FSEventStreamRelease(stream)
+        self.stream = nil
+    }
+}
