@@ -1,0 +1,61 @@
+# Ephemeris design direction
+
+An ephemeris is a table that gives the position of celestial bodies at given dates.
+Here the bodies are notes and the dates come from your calendars.
+
+Direction chosen by the owner: spaceship cockpit, dark and precise, matte surfaces, one vivid
+colour; then, from a reference picture, a 3D galaxy of notes with a more minimal interface;
+then, from a reference video (2026-12-15), notes on concentric orbits around a central sphere, belts of
+dust, dark smoke, crossing lights, and an information column that can be hidden;
+then, from a written brief (2026-12-15), a connected workspace: boards, other views of the same notes,
+a galaxy that starts from one note, and a way back everywhere.
+Interface in English and French: it follows the Mac, and Setup can choose another one.
+
+Reading this as: a desktop notes app for one person, in a quiet observatory style.
+Dial: ENERGY 2 / RHYTHM 2 / MOTION 3 (the reference moves all the time; Pause and Space stop it)
+
+| Decision | Reason |
+| --- | --- |
+| The galaxy is the home view and fills the window | It is what the owner asked for, and it shows the whole vault at once |
+| Panels closed by default over the galaxy, no borders between them | The sky is the interface; files and details are one click or one shortcut away. Beside a note they are open, because links are what makes the note more than a page |
+| One information column, hidden with H | Today, recent edits, open tasks, folders: what one needs before choosing a note. Every line opens what it names |
+| Teal and amber nebula, thinned to smoke | Colours confirmed by the owner on 2026-12-15; the reference video is almost without colour, so half of the colour is taken away. A Silver sky is offered in the details panel |
+| Nebula brightness has a ceiling | Words over it must keep 4.5:1 contrast at every angle |
+| Silver stars with a breath of folder colour | As in the reference. Full colour appears when a folder is shown alone |
+| Orbits: one band per folder, small folders inside | The place of a note says what it belongs to; a large folder needs long orbits |
+| Dust belts | They mark the limit between two folders, five at most |
+| Sphere in the middle | The home note (Home, Index, Welcome or Readme), or the vault itself. Orange rim when it is the open note |
+| Star halo is the number of links | Bright stars are the notes that hold the vault together; in a band they are on the inner orbits |
+| Crossing lights | Each one travels along a real link, so movement shows how notes are connected |
+| Links hidden until a star is pointed at | Hundreds of lines would hide the orbits; a box shows them all |
+| Orbits wait while a star is pointed at or selected | A target must not slip away |
+| About 12 names from afar, more when closer | A crowded sky must stay readable; names fade, they do not blink |
+| Dark halo around words over the sky | Hides the background stars that pass behind a letter |
+| One Setup screen (⌘,) | Calendars, holidays and notes are set in one place, with the real state of each. It opens by itself once, only while no calendar is connected |
+| Steps beside the button that opens the browser | The address is on another site; the reader must know what to copy before leaving. Pasting it connects, so nothing is left to confirm |
+| A bar on top for a file that could not be saved | It stays until the file is written, whatever the view, because a lost change is the worst thing a notes app can do |
+| Shortcuts shown with the sign printed on the key | On a French keyboard, Back is ⌘^ and not ⌘[. The key stays at the same place under the fingers |
+| Dark theme only | The product is a night sky; light paper would remove its subject |
+| International orange, one accent | Colour of flight suits; reserved for now, the open note and the main action |
+| Pale aqua for links in text | Links are the core of the product and must be readable without spending the accent |
+| DIN Alternate for titles and numerals | Lettering of instruments and technical plates; ships with macOS |
+| Avenir Next for text | Geometric but comfortable for long reading; ships with macOS, so nothing is downloaded |
+| 24-hour dial, noon at the top | The day reads like the sun's path, with events as arcs. Same data in a list below it |
+| Graduation ticks | Repeated motif: dial, hour axis, current-view marker |
+| Event tint | The colour of the user's own calendar, so it is information |
+| Radius 3 px, circles for the dial and stars | Machined panels, no pills |
+| No shadow except menus and dialogs | Shadow marks what floats above the deck |
+| The same galaxy around one note: one orbit per link away | Distance answers "how is this related" without reading a line; the spacing of words needs no second chart style |
+| Solid bar for the scope of the galaxy | It says what is shown and how to go back, so it must stay readable over any sky |
+| Filters only from what is stored | Name, folder, tag, written or not, dated, linked or not, number of links. A filter that cannot be true is left out |
+| Small map beside a note, with the same list under it | Two links away at a glance; the list gives the words and works without a mouse |
+| Named but not linked | Finds links the writer forgot; one button adds each, nothing is added alone |
+| Boards are JSON Canvas files in the vault | An open format that Obsidian reads too. Cards point at notes, so nothing is copied; what another app wrote in the file is kept |
+| Cards drawn flat, with the border of the app | A board is a table to work on, so it has no sky. Six colours come from the format and only tint the border |
+| Selection bar always at the top of the board | What can be done is named in words, in one place, instead of hidden behind a right click |
+| Only names when a board is seen from afar | Small text would be grey noise; names keep a readable size |
+| Library: list, cards, status | Three questions: which one, what does it say, where does it stand. All read the same files; a status is a line in the note |
+| No assistant, no sync, no shared editing | The app has no service behind it. A button for one would be a promise it cannot keep |
+| Motion | Orbits turn slowly, like planets, inner ones faster. They rest when paused, when another app is in front, and under reduced motion |
+
+Provisional, to be confirmed by the owner: the name "Ephemeris" and the icon (the dial).

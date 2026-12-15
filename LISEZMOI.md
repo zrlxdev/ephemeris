@@ -1,0 +1,53 @@
+# Ephemeris
+
+Vos notes et votre calendrier dans un même ciel, sur macOS. Vos notes sont de simples fichiers Markdown dans un dossier que vous choisissez, et elles tournent autour de votre note d'accueil comme une galaxie en 3D.
+
+*[Read in English](README.md)*
+
+![La galaxie : chaque note est une étoile, chaque dossier a sa bande d'orbites](docs/galaxy-fr.jpg)
+
+## Télécharger
+
+1. Prenez `Ephemeris-1.1.zip` dans la [dernière version](https://github.com/zrlxdev/ephemeris/releases/latest) et ouvrez-le.
+2. Placez **Ephemeris** dans votre dossier Applications et ouvrez-la.
+3. macOS la bloque la première fois, car l'app n'est pas enregistrée auprès d'Apple (il faut pour cela un compte développeur payant). Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**, descendez jusqu'au message sur Ephemeris et cliquez sur **Ouvrir quand même**. C'est à faire une seule fois.
+
+Si vous préférez ne pas ouvrir une app qu'Apple n'a pas contrôlée, vous pouvez la compiler vous-même : voir plus bas.
+
+Il faut macOS 14 ou plus récent. Fonctionne sur les processeurs Apple et Intel (testée sur Apple seulement).
+
+## Ce qu'elle fait
+
+- **Notes** : Markdown avec `[[liens]]`, étiquettes, tâches, tableaux et encadrés. Un coffre Obsidian s'ouvre tel quel, sans ses extensions. Renommer une note met à jour les liens vers elle.
+- **Galaxie** : tout le coffre, ou seulement les notes autour d'une note. Les étoiles les plus vives ont le plus de liens.
+- **Tableaux** : disposez vos notes en cartes, reliez-les par des flèches, groupez-les. Enregistrés en JSON Canvas, un format ouvert.
+- **Bibliothèque** : les mêmes notes en liste, en cartes, ou en colonnes par statut.
+- **Calendrier** : les calendriers de votre Mac (iCloud, Google, Outlook, Exchange) ou n'importe quelle adresse iCal. Écrivez une note sur un événement depuis l'événement lui-même.
+- **Français et anglais**. L'app suit la langue du Mac. Pour choisir : Réglages (⌘,), puis Langue. Si l'app est en anglais : Setup, puis Language.
+
+![La bibliothèque : les notes en colonnes par statut](docs/library-fr.jpg)
+
+## Vos données
+
+- Les notes et les tableaux restent dans votre dossier. Aucun compte, aucun serveur, aucune statistique.
+- L'app va sur internet dans deux cas seulement : pour lire les adresses de calendrier que vous ajoutez, et pour afficher une image quand une note en cite une sur le web (`https://`).
+- Les réglages et les adresses de calendrier sont dans `~/Library/Application Support/Ephemeris`, hors de vos notes.
+- Une note supprimée va dans la corbeille de macOS.
+
+Il n'y a pas encore de synchronisation ni de copie de secours. Gardez votre dossier de notes dans vos sauvegardes habituelles.
+
+## La compiler vous-même
+
+Il faut les outils en ligne de commande d'Apple (`xcode-select --install`). Rien d'autre n'est installé ni téléchargé.
+
+```sh
+sh build.sh
+```
+
+`Ephemeris.app` apparaît dans le dossier. macOS ne bloque pas une app compilée sur le même Mac.
+
+Les dossiers du code et les tests sont décrits dans la [page en anglais](README.md#work-on-the-code).
+
+## Licence
+
+Aucune pour l'instant. Vous pouvez lire le code et utiliser l'app ; demandez avant de réutiliser le code ailleurs.
