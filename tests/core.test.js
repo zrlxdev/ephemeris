@@ -1,0 +1,205 @@
+// Run with: sh tests/run.sh   (uses the JavaScriptCore shell that ships with macOS)
+import { parseIcs, eventsIn } from '../web/js/ics.js';
+import { analyse, render, highlight, toggleTask, frontmatter, setProperty, prose, excerpt } from '../web/js/markdown.js';
+import { orbits, homeOf, rounds } from '../web/js/orbits.js';
+import { around } from '../web/js/graph.js';
+import { parseBoard, boardText, renameInBoard, bounds, fit, inside, freeSpot, touches, sides, wire } from '../web/js/board.js';
+import { VaultIndex, fuzzy, cleanName } from '../web/js/vault-index.js';
+import { count, current, keys, known, missing, setKeys, setLanguage, t } from '../web/js/words.js';
+import { FR } from '../web/js/fr.js';
+import { place, isDated } from '../web/js/places.js';
+import { starter } from '../web/js/starter.js';
+
+let passed = 0, failed = 0;
+const eq = (name, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { passed++; return; }
+  failed++;
+  print(`FAIL ${name}\n  got  ${g}\n  want ${w}`);
+};
+const cal = (...events) => parseIcs(`BEGIN:VCALENDAR\r\nX-WR-CALNAME:Work\\, main\r\n${events.map(e => `BEGIN:VEVENT\r\n${e.join('\r\n')}\r\nEND:VEVENT`).join('\r\n')}\r\nEND:VCALENDAR`);
+const iso = list => list.map(e => new Date(e.start).toISOString().slice(0, 16));
+const range = (a, b) => [Date.parse(a), Date.parse(b)];
+
+// Orbits
+const many = Array.from({ length: 900 }, (_, i) => ({ id: `${['A', 'B', 'C'][i % 3]}/n${i}.md`, name: `n${i}`, folder: ['A', 'B', 'C'][i % 3], links: i % 9, written: true }));
+many.push({ id: 'Home.md', name: 'Home', folder: '', links: 3, written: true }, { id: '?later', name: 'later', folder: '', links: 1, written: false });
+let o = orbits(many);
+eq('home is in the middle', [o.home, o.spots.has('Home.md')], ['Home.md', false]);
+eq('every other note has a place', o.spots.size, 901);
+eq('same vault, same places', JSON.stringify([...orbits([...many].reverse()).spots].sort()) === JSON.stringify([...o.spots].sort()), true);
+eq('one folder per orbit', many.filter(n => n.folder).every(n => o.rings[o.spots.get(n.id).ring].band === `/${n.folder}`), true);
+eq('orbits grow outwards', o.rings.every((r, i) => !i || r.r > o.rings[i - 1].r), true);
+eq('notes not written yet come last', o.spots.get('?later').ring, o.rings.length - 1);
+let gap = 99;
+for (let i = 0; i < o.rings.length; i++) { const a = [...o.spots.values()].filter(s => s.ring === i).map(s => s.angle).sort((x, y) => x - y); for (let k = 1; k < a.length; k++) gap = Math.min(gap, (a[k] - a[k - 1]) * o.rings[i].r); }
+eq('neighbours do not overlap', gap > 3, true);
+eq('empty vault', [orbits([]).rings.length, orbits([]).home], [0, null]);
+eq('forty folders keep five inner belts', orbits(Array.from({ length: 40 }, (_, i) => ({ id: `f${i}/a`, name: 'a', folder: `f${i}`, links: 0, written: true }))).belts.length, 6);
+eq('home by name only at the top', homeOf([{ id: 'x/Home.md', name: 'Home', folder: 'x', written: true }]), null);
+eq('open tasks are counted', analyse('- [ ] one\n- [x] two\n  1. [ ] three\n```\n- [ ] no\n```\n').todo, 2);
+
+// Calendars
+let c = cal(['UID:1', 'SUMMARY:Caf\u00e9 \\, long na', ' me', 'DTSTART;TZID=Europe/Paris:20261215T100000', 'DTEND;TZID=Europe/Paris:20261215T113000']);
+eq('calendar name', c.name, 'Work, main');
+let e = eventsIn(c, ...range('2026-12-15', '2026-12-16'))[0];
+eq('folded title', e.title, 'Caf\u00e9 , long name');
+eq('winter zone', [new Date(e.start).toISOString(), (e.end - e.start) / 60000], ['2026-12-15T09:00:00.000Z', 90]);
+
+c = cal(['UID:2', 'DTSTART;TZID=Romance Standard Time:20260325T090000', 'DURATION:PT1H', 'RRULE:FREQ=WEEKLY;BYDAY=WE,FR;COUNT=4']);
+eq('weekly across daylight saving', iso(eventsIn(c, ...range('2026-03-01', '2026-05-01'))), ['2026-03-25T08:00', '2026-03-27T08:00', '2026-04-01T07:00', '2026-04-03T07:00']);
+
+c = cal(['UID:3', 'DTSTART:20260101T120000Z', 'DTEND:20260101T130000Z', 'RRULE:FREQ=DAILY;UNTIL=20260105T120000Z', 'EXDATE:20260103T120000Z'],
+  ['UID:3', 'RECURRENCE-ID:20260104T120000Z', 'SUMMARY:Moved', 'DTSTART:20260104T150000Z', 'DTEND:20260104T160000Z']);
+eq('exceptions and moved', iso(eventsIn(c, ...range('2026-01-01', '2026-02-01'))), ['2026-01-01T12:00', '2026-01-02T12:00', '2026-01-04T15:00', '2026-01-05T12:00']);
+
+c = cal(['UID:4', 'DTSTART:20260130T080000Z', 'RRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=3']);
+eq('last friday', iso(eventsIn(c, ...range('2026-01-01', '2026-12-31'))), ['2026-01-30T08:00', '2026-02-27T08:00', '2026-03-27T08:00']);
+c = cal(['UID:5', 'DTSTART:20260131T080000Z', 'RRULE:FREQ=MONTHLY;COUNT=3']);
+eq('31st skips short months', iso(eventsIn(c, ...range('2026-01-01', '2026-12-31'))), ['2026-01-31T08:00', '2026-03-31T08:00', '2026-05-31T08:00']);
+c = cal(['UID:6', 'DTSTART;VALUE=DATE:20200229', 'RRULE:FREQ=YEARLY']);
+eq('leap day', eventsIn(c, ...range('2024-01-01', '2029-01-01')).map(x => [new Date(x.start).getDate(), x.allDay]), [[29, true], [29, true]]);
+c = cal(['UID:7', 'DTSTART:20260105T090000Z', 'RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3']);
+eq('every two weeks', iso(eventsIn(c, ...range('2026-01-01', '2026-12-31'))), ['2026-01-05T09:00', '2026-01-19T09:00', '2026-02-02T09:00']);
+c = cal(['UID:8', 'DTSTART:20260105T090000Z', 'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=2']);
+eq('last working day', iso(eventsIn(c, ...range('2026-01-01', '2026-12-31'))), ['2026-01-30T09:00', '2026-02-27T09:00']);
+c = cal(['UID:9', 'STATUS:CANCELLED', 'DTSTART:20260105T090000Z']);
+eq('cancelled', eventsIn(c, ...range('2026-01-01', '2026-12-31')).length, 0);
+c = cal(['UID:10', 'DTSTART;VALUE=DATE:20261224', 'DTEND;VALUE=DATE:20261227', 'SUMMARY:Break']);
+e = eventsIn(c, ...range('2026-12-25T12:00', '2026-12-26'))[0];
+eq('multi-day', [e.allDay, new Date(e.start).getDate(), new Date(e.end).getDate()], [true, 24, 27]);
+
+// Markdown
+const ctx = { path: 'a.md', resolve: t => (t === 'Known' ? 'Known.md' : null), asset: () => null };
+const md = s => render(s, ctx);
+eq('html is inert', md('<img src=x onerror=alert(1)>'), '<p>&lt;img src=x onerror=alert(1)&gt;</p>');
+eq('script url stays text', md('[x](javascript:alert(1))').includes('<a'), false);
+eq('attribute injection', md('[x](https://a.b/"onmouseover="x)').includes('"onmouseover'), false);
+eq('wiki attribute injection', md('[[a" onclick="x]]').includes('" onclick'), false);
+eq('emphasis', md('**b** *i* ~~s~~ ==m== `c*d*`'), '<p><strong>b</strong> <em>i</em> <del>s</del> <mark>m</mark> <code>c*d*</code></p>');
+eq('snake_case untouched', md('snake_case_name'), '<p>snake_case_name</p>');
+eq('nested list', md('- a\n  - b\n- c'), '<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>');
+eq('tab nested list', md('- a\n\t- b\n- c'), '<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>');
+eq('ordered start', md('3. a\n4. b'), '<ol start="3"><li>a</li><li>b</li></ol>');
+eq('loose list', md('- a\n\n- b'), '<ul><li>a</li><li>b</li></ul>');
+eq('task line', /data-line="4" checked/.test(md('---\na: 1\n---\n\n- [x] done')), true);
+eq('table', md('| a | b |\n|---|--:|\n| 1 | 2 |').includes('<td class="right">2</td>'), true);
+eq('known link', md('[[Known]]').includes('unwritten'), false);
+eq('alias', md('[[Nope|the alias]]').includes('>the alias</a>'), true);
+eq('tag', md('a #plan/q1 b').includes('data-tag="plan/q1"'), true);
+eq('number is no tag', md('issue #12').includes('data-tag'), false);
+eq('code fence', md('```js\n[[x]] **y**\n```'), '<pre tabindex="0"><code>[[x]] **y**</code></pre>');
+const sample = '---\nx: 1\n---\n# T **b**\n- [ ] a `c` [[L|m]] #tag\n> q\n```\n<b>\n```\nend & *i* https://x.y/z';
+eq('highlight keeps the text', highlight(sample).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), sample + '\n');
+eq('toggle task', toggleTask('a\n- [ ] b', 1), 'a\n- [x] b');
+eq('frontmatter list', frontmatter('---\ntags: [a, "b c"]\nk:\n  - x\n---\nz').data, { tags: ['a', 'b c'], k: ['x'] });
+eq('links in code ignored', analyse('`[[no]]` [[yes]]\n```\n[[no2]]\n```').links.map(l => l.target), ['yes']);
+
+// Index
+const v = new VaultIndex();
+v.set('Home.md', 'See [[plan]] and [[Work/Plan#Goals|goals]], [p](Work/Plan.md), [[Ghost]]', 1);
+v.set('Work/Plan.md', '# Goals\n[[Home]] caf\u00e9', 1);
+v.set('R\u0065\u0301sume\u0301.md', 'x', 1);
+eq('resolve ignores case', v.resolve('PLAN'), 'Work/Plan.md');
+eq('accents match', v.resolve('R\u00e9sum\u00e9') !== null, true);
+eq('backlinks', v.backlinks('Work/Plan.md').length, 3);
+eq('unresolved', v.unresolved('Home.md'), ['Ghost']);
+eq('relink', v.relink('Work/Plan.md', 'Work/Road map.md')[0].content, 'See [[Road map]] and [[Work/Road map#Goals|goals]], [p](Work/Road%20map.md), [[Ghost]]');
+const g = v.graph();
+eq('graph', [g.nodes.length, g.edges.length], [4, 2]);
+eq('search', v.search('CAF\u00c9')[0]?.line, 1);
+eq('fuzzy', [fuzzy('wp', 'work plan') > 0, fuzzy('zz', 'plan')], [true, -1]);
+eq('clean name', cleanName('../a:b/[c]'), 'a b c');
+
+// Around one note
+const chain = [{ a: 'a', b: 'b' }, { a: 'b', b: 'c' }, { a: 'c', b: 'd' }, { a: 'a', b: 'c' }];
+eq('links away', [...around(chain, 'a', 2)], [['a', 0], ['b', 1], ['c', 1], ['d', 2]]);
+eq('one link only', around(chain, 'a', 1).has('d'), false);
+const hub = Array.from({ length: 70 }, (_, i) => ({ id: `n${i}`, name: `n${i}`, folder: '' })), spokes = hub.slice(1).map(n => ({ a: 'n0', b: n.id }));
+o = rounds(hub, spokes, 'n0', 2);
+eq('the note is the centre', [o.home, o.spots.has('n0'), o.spots.size], ['n0', false, 69]);
+let near = 99;
+for (let i = 0; i < o.rings.length; i++) { const a = [...o.spots.values()].filter(p => p.ring === i).map(p => p.angle).sort((x, y) => x - y); for (let k = 1; k < a.length; k++) near = Math.min(near, (a[k] - a[k - 1]) * o.rings[i].r); }
+eq('a busy note keeps its neighbours apart', near > 20, true);
+o = rounds(['a', 'b', 'c', 'd'].map(id => ({ id, name: id, folder: '' })), chain, 'a', 3);
+eq('further notes are on further orbits', o.spots.get('d').r > o.spots.get('c').r, true);
+eq('a note alone', rounds([{ id: 'x', name: 'x' }], [], 'x', 2).rings.length, 0);
+
+// Properties, mentions, excerpts
+eq('change a property', setProperty('---\nstatus: planning\ntags: [a]\n---\nText', 'status', 'done'), '---\nstatus: done\ntags: [a]\n---\nText');
+eq('add a property', setProperty('---\ntags: [a]\n---\nText', 'status', 'To do'), '---\ntags: [a]\nstatus: To do\n---\nText');
+eq('first property of a note', setProperty('Text', 'status', 'done'), '---\nstatus: done\n---\nText');
+eq('special characters are quoted', frontmatter(setProperty('x', 'status', 'a: "b" #c')).data.status, 'a: "b" #c');
+eq('remove the last property', setProperty('---\nstatus: done\n---\nText', 'status', ''), 'Text');
+eq('replace a list', setProperty('---\nstatus:\n  - a\n  - b\nk: 1\n---\nT', 'status', 'c'), '---\nstatus: c\nk: 1\n---\nT');
+eq('windows line ends stay', setProperty('---\r\nstatus: a\r\n---\r\nT', 'status', 'b'), '---\r\nstatus: b\r\n---\r\nT');
+eq('a longer name is another property', setProperty('---\nstatus_old: a\n---\nT', 'status', 'b'), '---\nstatus_old: a\nstatus: b\n---\nT');
+const odd = '---\na: 1\n---\nx `code` [[L]] https://a.b/c\n```\ninside\n```\nend';
+eq('prose keeps positions', [prose(odd).length === odd.length, prose(odd).trim().replace(/\s+/g, ' ')], [true, 'x end']);
+eq('excerpt', excerpt('---\na: 1\n---\n# Plan\n\n- [ ] See [[Budget|the costs]] and **more**\n| a | b |\n|---|---|', 'Plan'), 'See the costs and more a b');
+const w = new VaultIndex();
+w.set('Plan.md', '# Plan\nstatus', 1);
+w.set('A.md', '---\nstatus: Doing\n---\nOur plan, planned. [[Other]]', 1);
+w.set('B.md', 'See [[Plan]] and plan', 1);
+w.set('C.md', '`plan` airplane https://x.y/plan', 1);
+eq('mentions', w.mentions('Plan.md').map(m => [m.path, m.line, m.text]), [['A.md', 3, 'Our plan, planned. [[Other]]']]);
+eq('mention becomes a link', w.linkMention('Plan.md', w.mentions('Plan.md')[0]), '---\nstatus: Doing\n---\nOur [[Plan|plan]], planned. [[Other]]');
+eq('links out of a note', w.outgoing('B.md').map(x => x.path), ['Plan.md']);
+eq('properties found', w.properties(), [{ name: 'status', values: ['Doing'] }]);
+
+// Boards
+const card = (id, x, y, more = {}) => ({ id, type: 'file', file: `${id}.md`, x, y, width: 100, height: 100, ...more });
+const canvas = { nodes: [card('a', 0, 0, { custom: { k: 1 } }), card('b', 300, 0)], edges: [{ id: 'e', fromNode: 'a', toNode: 'b', label: 'why' }], extra: [1] };
+eq('a board survives a round trip', parseBoard(boardText(canvas)), { extra: [1], nodes: canvas.nodes, edges: canvas.edges });
+eq('empty file is an empty board', parseBoard(''), { nodes: [], edges: [] });
+for (const bad of ['{', '[]', '{"nodes":[{"id":"a"}]}', '{"nodes":{}}']) { let ok = false; try { parseBoard(bad); } catch { ok = true; } eq(`damaged board is refused: ${bad}`, ok, true); }
+eq('cards follow a renamed note', parseBoard(renameInBoard(boardText(canvas), 'a.md', 'X/z.md')).nodes.map(n => n.file), ['X/z.md', 'b.md']);
+eq('other boards are left alone', renameInBoard(boardText(canvas), 'q.md', 'z.md'), null);
+eq('bounds', bounds(canvas.nodes), { x: 0, y: 0, width: 400, height: 100 });
+const cam = fit(bounds(canvas.nodes), 520, 400);
+eq('fit shows all, not larger than life', [cam.k, 0 * cam.k + cam.x, 400 * cam.k + cam.x], [1, 60, 460]);
+eq('cards inside a group', inside({ x: -10, y: -10, width: 200, height: 200 }, canvas.nodes).map(n => n.id), ['a']);
+const spot = freeSpot(canvas.nodes, 50, 50, [100, 100]);
+eq('a new card covers nothing', canvas.nodes.some(n => touches(n, spot)), false);
+eq('closest sides', [sides(canvas.nodes[0], canvas.nodes[1]), sides(canvas.nodes[0], card('c', 0, 400))], [['right', 'left'], ['bottom', 'top']]);
+eq('connection ends on the cards', /^M100 50C.* 300 50$/.test(wire(canvas.edges[0], ...canvas.nodes).path), true);
+const z = new VaultIndex();
+z.setBoard('Boards/Map.canvas', boardText(canvas), 1); z.set('a.md', 'On [[Map.canvas]]', 1);
+eq('boards that hold a note', z.boardsWith('a.md').map(b => b.name), ['Map']);
+eq('a board is not an unwritten note', [z.unresolved('a.md'), z.graph().nodes.length], [[], 1]);
+eq('links follow a renamed board', z.relink('Boards/Map.canvas', 'Boards/Plan.canvas')[0].content, 'On [[Plan.canvas]]');
+z.setBoard('Bad.canvas', '{', 1); eq('damaged board is marked', z.boards.get('Bad.canvas').broken, true);
+
+// Languages
+eq('English is the source', [t('New note'), t`Rename ${'A'}`, count(1, 'note'), count(0, 'note'), known('status')], ['New note', 'Rename A', '1 note', '0 notes', 'status']);
+setLanguage('fr');
+eq('French sentences', [current(), t('New note'), t`Open "${'A {0}'}"`], ['fr', 'Nouvelle note', 'Ouvrir «\u00a0A {0}\u00a0»']);
+eq('French counts: zero and one are singular', [count(0, 'note'), count(1, 'note'), count(2, 'note')], ['0 note', '1 note', '2 notes']);
+eq('words of the user are kept', [known('Status'), known('Chapitre')], ['statut', 'Chapitre']);
+eq('a sentence without French is shown in English and noted', [t('Not translated'), [...missing]], ['Not translated', ['Not translated']]);
+const holes = text => (text.match(/\{\d\}/g) || []).sort().join();
+eq('every French sentence keeps its values', Object.keys(FR).filter(k => holes(k) !== holes(FR[k]) || !FR[k].trim()), []);
+eq('no long dash', Object.values(FR).filter(v => v.includes('\u2014')), []);
+setLanguage('xx'); eq('an unknown language falls back to English', [current(), t('New note')], ['en', 'New note']);
+setKeys({ '[': '^', ']': '$', '\\': '`' }); eq('shortcuts show the key of the keyboard', [keys('⌘[ and ⌘]'), keys('⌥⌘\\'), keys('⌘K [[Note]]')], ['⌘^ and ⌘$', '⌥⌘`', '⌘K [[Note]]']);
+setKeys({}); eq('and the usual sign otherwise', keys('⌘['), '⌘[');
+
+// Folders of the app, in both languages
+const at = (folder, name) => ({ folder, name });
+eq('new vault in English', [place('daily', []), place('events', []), place('boards', [])], ['Daily', 'Events', 'Boards']);
+setLanguage('fr');
+eq('new vault in French', [place('daily', []), place('events', []), place('boards', [])], ['Journal', 'Événements', 'Tableaux']);
+eq('a folder already in use is kept', [place('daily', [at('Daily', '2026-12-14')]), place('boards', [at('Boards', 'Plan')])], ['Daily', 'Boards']);
+eq('both in use: the one of the language', place('daily', [at('Daily', '2026-12-14'), at('Journal', '2026-12-15')]), 'Journal');
+eq('a folder of the user with the same name is left alone', [place('daily', [at('Daily', 'Habits')]), isDated('Daily', [at('Daily', 'Habits')])], ['Journal', false]);
+eq('accents written the macOS way are the same folder', place('events', [at('E\u0301ve\u0301nements', '2026-12-14 Lunch')]), 'E\u0301ve\u0301nements');
+setLanguage('en');
+
+// First notes: every link leads somewhere, except the one that shows what an unwritten note is
+for (const [code, unwritten] of [['en', 1], ['fr', 1]]) {
+  const v = new VaultIndex(); for (const [p, c] of Object.entries(starter(code))) v.set(p, c, 1);
+  eq(`first notes (${code})`, [v.notes.size, new Set([...v.notes.keys()].flatMap(p => v.unresolved(p))).size, homeOf(v.graph().nodes) === Object.keys(starter(code))[0]], [4, unwritten, true]);
+}
+
+print(`${passed} passed, ${failed} failed`);
+if (failed) quit(1);
