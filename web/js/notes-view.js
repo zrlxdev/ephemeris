@@ -2,6 +2,7 @@
 import { $, h, icon, ICONS, menu } from './ui.js';
 import { render, highlight, toggleTask } from './markdown.js';
 import { fuzzy } from './vault-index.js';
+import { fileActions } from './file-dialogs.js';
 import { known, t } from './words.js';
 
 const ITEM = /^(\s*)(?:([-*+])|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?(.*)$/;
@@ -24,7 +25,7 @@ export class NotesView {
       } });
     this.readButton = h('button', { type: 'button', text: t('Read'), onclick: () => app.setMode('read') });
     this.writeButton = h('button', { type: 'button', text: t('Write'), onclick: () => app.setMode('write') });
-    const more = h('button', { class: 'icon', type: 'button', 'aria-label': t('Note actions'), 'aria-haspopup': 'menu', onclick: () => menu(more, app.noteActions(this.note.path)) }, icon(ICONS.more, 'dots'));
+    const more = h('button', { class: 'icon', type: 'button', 'aria-label': t('Note actions'), 'aria-haspopup': 'menu', onclick: () => menu(more, fileActions(app, this.note.path)) }, icon(ICONS.more, 'dots'));
     this.banner = h('div', { class: 'banner', role: 'alert', hidden: true });
     this.reader = h('article', { class: 'reader', onclick: e => this.#click(e), onchange: e => this.#check(e) });
     this.mirror = h('pre', { 'aria-hidden': 'true' });
@@ -55,7 +56,7 @@ export class NotesView {
     const steps = note.folder ? note.folder.split('/') : [];
     this.crumbs.replaceChildren(...[this.app.vaultName, ...steps].flatMap((name, i) => {
       const folder = steps.slice(0, i).join('/');
-      return [i && h('span', { 'aria-hidden': 'true', text: '/' }), h('button', { type: 'button', text: name, title: i ? t`Notes in ${folder}` : t('All notes'), onclick: () => this.app.openLibrary({ folder }) })].filter(Boolean);
+      return [i && h('span', { 'aria-hidden': 'true', text: '/' }), h('button', { type: 'button', text: name, tip: i ? t`Notes in ${folder}` : t('All notes'), onclick: () => this.app.openLibrary({ folder }) })].filter(Boolean);
     }));
     this.paint();
     if (changed) this.host.scrollTop = this.left.get(note.path) || 0;

@@ -34,7 +34,7 @@ export function nearby(app, path) {
   };
   point(null);
   const dots = [...spots.values()].filter(s => s.n).map(({ n, d, x, y }) => h('button', { type: 'button', class: `near-dot d${d}${n.written ? '' : ' hollow'}`, css: { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` },
-    'aria-label': [n.written ? t`Open ${n.name}` : t`Write ${n.name}`, d === 1 ? t('linked') : t('two links away')].join(', '), title: n.name, onclick: () => (n.written ? app.openNote(n.id) : app.follow(n.name)),
+    'aria-label': [n.written ? t`Open ${n.name}` : t`Write ${n.name}`, d === 1 ? t('linked') : t('two links away')].join(', '), tip: n.name, onclick: () => (n.written ? app.openNote(n.id) : app.follow(n.name)),
     onmouseenter: () => point(n.id), onmouseleave: () => point(null), onfocus: () => point(n.id), onblur: () => point(null) }, h('i', { 'aria-hidden': 'true' })));
   const rings = [1, 2].filter(d => d === 1 || dots.some(b => b.classList.contains('d2'))).map(d => svg('ellipse', { cx: W / 2, cy: H / 2, rx: REACH[d] * 1.12, ry: REACH[d] }));
   return h('section', {}, h('h2', { text: t('Around this note') }),

@@ -8,7 +8,7 @@ setLanguage(boot?.language || (navigator.language || '').slice(0, 2));
 setKeys(boot?.keys);
 document.documentElement.lang = current();
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
-for (const el of document.querySelectorAll('[data-name]')) { el.setAttribute('aria-label', t(el.dataset.name)); if (el.title) el.title = t(el.dataset.name); }
+for (const el of document.querySelectorAll('[data-name]')) { el.setAttribute('aria-label', t(el.dataset.name)); if (el.dataset.tip) el.dataset.tip = t(el.dataset.name); }
 
 const { start, failed } = await import('./app.js');
 if (problem) failed(problem); else start(boot).catch(failed);

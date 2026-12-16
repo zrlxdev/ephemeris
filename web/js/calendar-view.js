@@ -1,5 +1,5 @@
 // Week and month grids.
-import { $, h, icon, ICONS } from './ui.js';
+import { $, h, icon, ICONS, name } from './ui.js';
 import { count, t } from './words.js';
 import { addDays, addMonths, eventTime, longDay, monthsTitle, monthTitle, sameDay, startOfDay, startOfWeek, time, weekday, ymd } from './dates.js';
 
@@ -44,17 +44,24 @@ export class CalendarView {
     this.notice = h('div', { class: 'banner', hidden: true });
     this.grid = h('div', { class: 'grid-host' });
     this.host.append(h('header', { class: 'cal-head' }, this.title,
-      h('div', { class: 'cal-tools' }, this.previous, h('button', { type: 'button', text: t('Today'), onclick: () => app.pickDay(new Date()) }), this.next,
+      h('div', { class: 'cal-tools' }, this.previous, h('button', { type: 'button', text: t('Today'), onclick: () => app.days.pick(new Date()) }), this.next,
         h('div', { class: 'switch', role: 'group', 'aria-label': t('Calendar range') }, this.weekButton, this.monthButton),
         h('button', { type: 'button', text: t('New event'), onclick: () => app.run('event.new') }))),
     this.notice, this.grid);
+    this.#nameSteps();
+  }
+
+  #nameSteps() {
+    const week = this.mode === 'week';
+    name(this.previous, week ? t('Previous week') : t('Previous month'));
+    name(this.next, week ? t('Next week') : t('Next month'));
   }
 
   setMode(mode) { this.mode = mode; this.scrolled = false; this.app.savePref('calendarMode', mode); this.render(); }
 
   move(step) {
     const day = this.app.state.day;
-    this.app.pickDay(this.mode === 'week' ? addDays(day, 7 * step) : addMonths(day, step));
+    this.app.days.pick(this.mode === 'week' ? addDays(day, 7 * step) : addMonths(day, step));
   }
 
   async render() {
@@ -62,8 +69,7 @@ export class CalendarView {
     const turn = ++this.#turn, { day } = this.app.state, { cal } = this.app, week = this.mode === 'week';
     this.weekButton.setAttribute('aria-pressed', String(week));
     this.monthButton.setAttribute('aria-pressed', String(!week));
-    this.previous.setAttribute('aria-label', week ? t('Previous week') : t('Previous month'));
-    this.next.setAttribute('aria-label', week ? t('Next week') : t('Next month'));
+    this.#nameSteps();
     const from = week ? startOfWeek(day) : startOfWeek(new Date(day.getFullYear(), day.getMonth(), 1));
     const days = Array.from({ length: week ? 7 : 42 }, (_, i) => addDays(from, i));
     const last = days.at(-1);
@@ -96,14 +102,14 @@ export class CalendarView {
 
   #dayHead(d) {
     const note = this.app.index.resolve(ymd(d)), today = sameDay(d, new Date());
-    return h('button', { type: 'button', class: `day-head${today ? ' today' : ''}`, 'aria-pressed': String(sameDay(d, this.app.state.day)), 'aria-label': [longDay(d), today && t('today'), note && t('has a daily note')].filter(Boolean).join(', '), onclick: () => this.app.pickDay(d) },
-      h('span', { text: weekday(d) }), h('strong', { text: String(d.getDate()) }), note && h('i', { class: 'has-note', title: t('This day has a note') }));
+    return h('button', { type: 'button', class: `day-head${today ? ' today' : ''}`, 'aria-pressed': String(sameDay(d, this.app.state.day)), 'aria-label': [longDay(d), today && t('today'), note && t('has a daily note')].filter(Boolean).join(', '), onclick: () => this.app.days.pick(d) },
+      h('span', { text: weekday(d) }), h('strong', { text: String(d.getDate()) }), note && h('i', { class: 'has-note', tip: t('This day has a note') }));
   }
 
   #chip(e, extra = '') {
-    const note = this.app.eventNote(e), past = e.end < Date.now();
-    return h('button', { type: 'button', class: `chip ${extra}${past ? ' past' : ''}`, css: { '--tint': e.color }, title: `${e.title}\n${eventTime(e)}\n${e.calendarName}`, onclick: () => this.app.showEvent(e) },
-      h('span', { class: 'chip-title', text: e.title }), !e.allDay && h('span', { class: 'chip-time', text: time(new Date(e.start)) }), note && h('i', { class: 'has-note', title: t('This event has a note') }));
+    const note = this.app.days.noteOf(e), past = e.end < Date.now();
+    return h('button', { type: 'button', class: `chip ${extra}${past ? ' past' : ''}`, css: { '--tint': e.color }, tip: `${e.title}\n${eventTime(e)}\n${e.calendarName}`, onclick: () => this.app.days.show(e) },
+      h('span', { class: 'chip-title', text: e.title }), !e.allDay && h('span', { class: 'chip-time', text: time(new Date(e.start)) }), note && h('i', { class: 'has-note', tip: t('This event has a note') }));
   }
 
   #week(days, events) {
@@ -121,7 +127,7 @@ export class CalendarView {
       const col = h('div', { class: `day-col${sameDay(d, now) ? ' today' : ''}`, ondblclick: e => {
         if (e.target !== col) return;
         const hour = Math.floor((e.offsetY / HOUR) * 2) / 2;
-        this.app.newEvent(new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(hour), (hour % 1) * 60));
+        this.app.days.create(new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(hour), (hour % 1) * 60));
       } });
       for (const p of columns(timed.filter(e => inDay(e, d)))) {
         const y = px(p.e.start), height = Math.max(22, px(p.e.end) - y - 2);
@@ -147,7 +153,7 @@ export class CalendarView {
         const list = events.filter(e => e.start < to && (e.end > from || e.start >= from)), room = list.length > 4 ? 3 : 4;
         return h('div', { class: `cell${d.getMonth() === month ? '' : ' other'}` }, this.#dayHead(d),
           list.slice(0, room).map(e => this.#chip(e)),
-          list.length > room && h('button', { type: 'button', class: 'more', text: t`${list.length - room} more`, 'aria-label': t`${list.length - room} more events on ${longDay(d)}`, onclick: () => { this.app.state.day = startOfDay(d); this.setMode('week'); this.app.renderSide(); } }));
+          list.length > room && h('button', { type: 'button', class: 'more', text: t`${list.length - room} more`, 'aria-label': t`${list.length - room} more events on ${longDay(d)}`, onclick: () => { this.app.state.day = startOfDay(d); this.setMode('week'); this.app.details.render(); } }));
       })));
   }
 

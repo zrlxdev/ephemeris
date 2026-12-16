@@ -9,23 +9,27 @@ export const folderOf = path => path.split('/').slice(0, -1).join('/');
 export const joinPath = (folder, name) => (folder ? `${folder}/${name}` : name);
 export const cleanName = s => s.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 120).trim();
 
+// Everything in a note that the graph is made of.
+const linksOf = n => `${n.meta.data.date || ''}\n${n.meta.links.map(l => l.target).join('\n')}`;
+
 export class VaultIndex {
   notes = new Map();
   boards = new Map();
   assets = [];
+  // Goes up when a file appears or goes away, so that a list of names knows when it is out of date.
+  shape = 0;
   #names = null;
   #back = null;
   #graph = null;
 
-  #touch() { this.#names = null; this.#back = null; this.#graph = null; }
+  #touch() { this.shape++; this.#names = null; this.#back = null; this.#graph = null; }
 
   set(path, content, mtime) {
-    const note = this.notes.get(path) || { path, name: baseName(path), folder: folderOf(path) };
+    const known = this.notes.get(path), note = known || { path, name: baseName(path), folder: folderOf(path) }, before = known && linksOf(known);
     Object.assign(note, { content, mtime, meta: analyse(content) });
-    if (!this.notes.has(path)) this.#names = null;
     this.notes.set(path, note);
     this.#back = null;
-    this.#graph = null;
+    if (!known) this.#touch(); else if (linksOf(note) !== before) this.#graph = null;
     return note;
   }
 

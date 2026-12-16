@@ -25,7 +25,7 @@ export const FR = {
   'Open an existing folder': 'Ouvrir un dossier existant',
   'A vault is a folder of Markdown files on this Mac. An Obsidian vault opens as it is, without its plugins.': 'Un coffre est un dossier de fichiers Markdown sur ce Mac. Un coffre Obsidian s\'ouvre tel quel, sans ses extensions.',
   'A note is not saved yet. Settle it before changing vault.': 'Une note n\'est pas encore enregistrée. Réglez ce point avant de changer de coffre.',
-  'Reading the vault': 'Lecture du coffre', 'Reading the notes in {0}.': 'Lecture des notes de {0}.', 'The vault could not be read': 'Le coffre n\'a pas pu être lu', 'Try again': 'Réessayer',
+  'Reading the notes in {0}.': 'Lecture des notes de {0}.', 'The vault could not be read': 'Le coffre n\'a pas pu être lu', 'Try again': 'Réessayer',
   'Ephemeris could not start': 'Ephemeris n\'a pas pu démarrer', 'Vault': 'Coffre',
   '{0} is not plain UTF-8 text and cannot be shown.': '{0} n\'est pas un texte UTF-8 simple et ne peut pas être affichée.',
   '{0} notes are not plain UTF-8 text and cannot be shown.': '{0} notes ne sont pas du texte UTF-8 simple et ne peuvent pas être affichées.',
@@ -141,8 +141,8 @@ export const FR = {
   'This file is not a board that Ephemeris can read. It is left as it is.': 'Ce fichier n\'est pas un tableau qu\'Ephemeris sait lire. Il est laissé tel quel.',
   'This board is empty. Add a note below, drag one from the file list, or double click anywhere to write.': 'Ce tableau est vide. Ajoutez une note ci-dessous, faites-en glisser une depuis la liste des fichiers, ou double-cliquez n\'importe où pour écrire.',
   'Board. Tab goes from card to card, arrow keys move the view, plus and minus zoom, 0 shows everything.': 'Tableau. Tab passe d\'une carte à l\'autre, les flèches déplacent la vue, plus et moins changent le zoom, 0 montre tout.',
-  'Selection': 'Sélection', 'Undo': 'Annuler', 'Undo (⌘Z)': 'Annuler (⌘Z)', 'Redo': 'Rétablir', 'Redo (⇧⌘Z)': 'Rétablir (⇧⌘Z)', 'Add note': 'Ajouter une note', 'Write a card': 'Écrire une carte', 'Add a note to the board': 'Ajouter une note au tableau',
-  'Zoom in': 'Zoom avant', 'Zoom out': 'Zoom arrière', 'Fit': 'Ajuster', 'Show the whole board (0)': 'Montrer tout le tableau (0)',
+  'Selection': 'Sélection', 'Undo': 'Annuler', 'Redo': 'Rétablir', 'Add note': 'Ajouter une note', 'Write a card': 'Écrire une carte', 'Add a note to the board': 'Ajouter une note au tableau',
+  'Zoom in': 'Zoom avant', 'Zoom out': 'Zoom arrière', 'Fit': 'Ajuster',
   'On a board: open or edit a card': 'Sur un tableau : ouvrir ou modifier une carte', 'Enter': 'Entrée', 'On a board: move a card': 'Sur un tableau : déplacer une carte', 'Arrows, ⇧ for more': 'Flèches, ⇧ pour aller plus loin',
   'On a board: connect a card': 'Sur un tableau : relier une carte', 'On a board: take a card off': 'Sur un tableau : retirer une carte', 'On a board: pick several': 'Sur un tableau : en choisir plusieurs', '⇧ click, ⇧ drag': '⇧ clic, ⇧ glisser', 'On a board: undo, redo': 'Sur un tableau : annuler, rétablir', 'On a board: whole board': 'Sur un tableau : tout voir',
   'Red': 'Rouge', 'Orange': 'Orange', 'Yellow': 'Jaune', 'Green': 'Vert', 'Cyan': 'Cyan', 'Purple': 'Violet', 'Colour': 'Couleur', 'No colour': 'Aucune couleur',
@@ -160,7 +160,7 @@ export const FR = {
   // Galaxy
   'Galaxy of your notes. Arrow keys turn it, plus and minus zoom, Escape shows it whole, Space stops the orbits. The details panel lists the same notes.': 'Galaxie de vos notes. Les flèches la font tourner, plus et moins changent le zoom, Échap la montre entière, Espace arrête les orbites. Le panneau des détails liste les mêmes notes.',
   'What the galaxy shows': 'Ce que montre la galaxie', 'Whole vault': 'Tout le coffre', 'Around {0}': 'Autour de {0}', 'Around a note': 'Autour d\'une note', 'Open a note first': 'Ouvrez d\'abord une note', 'Links away from the note': 'Distance en liens depuis la note', 'Return to {0}': 'Revenir à {0}',
-  'Show it whole (0)': 'La montrer entière (0)', 'Pause': 'Pause', 'Resume': 'Reprendre', 'Pause the orbits': 'Arrêter les orbites', 'Resume the orbits': 'Relancer les orbites', 'Hide info': 'Masquer les infos', 'Show info': 'Afficher les infos',
+  'Show it whole': 'La montrer entière', 'Pause': 'Pause', 'Resume': 'Reprendre', 'Pause the orbits': 'Arrêter les orbites', 'Resume the orbits': 'Relancer les orbites', 'Hide info': 'Masquer les infos', 'Show info': 'Afficher les infos',
   'Selected note': 'Note choisie', 'Not written yet, {0}': 'Pas encore écrite, {0}', 'Write this note': 'Écrire cette note',
   'The filters hide every note.': 'Les filtres masquent toutes les notes.', 'Your first note will be the first star here.': 'Votre première note sera la première étoile ici.', 'The filters hide the notes linked with this one.': 'Les filtres masquent les notes liées à celle-ci.', 'No note is linked with this one yet. Write [[ in it to link another note.': 'Aucune note n\'est encore liée à celle-ci. Écrivez-y [[ pour lier une autre note.',
   'Recent edits': 'Modifiées récemment', 'Open tasks': 'Tâches ouvertes', 'Folders': 'Dossiers', 'Show every folder': 'Montrer tous les dossiers', 'Show only {0}': 'Montrer seulement {0}',
@@ -177,5 +177,39 @@ export const FR = {
   'No note has a {0} yet. Use Move on a card to give it one: each value becomes a column.': 'Aucune note n\'a encore de propriété {0}. Utilisez Déplacer sur une carte pour lui en donner une : chaque valeur devient une colonne.',
 
   // Search
-  'Find notes and commands': 'Rechercher des notes et des commandes', 'Note name, words, #tag or command': 'Nom de note, mots, #étiquette ou commande', 'Note name, words or #tag': 'Nom de note, mots ou #étiquette', 'Results': 'Résultats', 'Recent': 'Récentes', 'Commands': 'Commandes', 'Notes with this tag': 'Notes avec cette étiquette', 'In the text': 'Dans le texte', 'Create': 'Créer', 'New note "{0}"': 'Nouvelle note « {0} »', 'Nothing matches "{0}".': 'Rien ne correspond à « {0} ».',
+  'Find notes and commands': 'Rechercher des notes et des commandes', 'Note name, words, #tag or command': 'Nom de note, mots, #étiquette ou commande', 'Note name, words or #tag': 'Nom de note, mots ou #étiquette', 'Results': 'Résultats', 'Recent': 'Récents', 'Commands': 'Commandes', 'Notes with this tag': 'Notes avec cette étiquette', 'In the text': 'Dans le texte', 'Create': 'Créer', 'New note "{0}"': 'Nouvelle note « {0} »', 'Nothing matches "{0}".': 'Rien ne correspond à « {0} ».',
+
+  // Side bar, favourites and sections
+  '#open task': 'tâche ouverte|tâches ouvertes', '#line': 'ligne|lignes', '#connection': 'liaison|liaisons',
+  'Side bar': 'Barre latérale', 'Favourites': 'Favoris', 'Tasks': 'Tâches', 'Archive': 'Archives', 'Section': 'Section',
+  'Drag a note here, or pick it in the menu of a note.': 'Glissez une note ici, ou choisissez-la dans le menu d\'une note.', 'Files you open appear here.': 'Les fichiers que vous ouvrez apparaissent ici.', 'Archive a note from its menu to put it away here.': 'Archivez une note depuis son menu pour la ranger ici.',
+  'Add to favourites': 'Ajouter aux favoris', 'Remove from favourites': 'Retirer des favoris', 'Add to or remove from favourites': 'Ajouter aux favoris ou en retirer',
+  'Move up': 'Monter', 'Move down': 'Descendre', 'New section...': 'Nouvelle section...', 'New folder...': 'Nouveau dossier...', 'New board...': 'Nouveau tableau...', 'Close every folder': 'Fermer tous les dossiers', 'Clear this list': 'Vider cette liste',
+  'Show in the library': 'Afficher dans la bibliothèque', 'Take out of "{0}"': 'Retirer de « {0} »', 'Rename the section': 'Renommer la section', 'Remove the section': 'Retirer la section', 'Remove the section "{0}"?': 'Retirer la section « {0} » ?',
+  'Only the section goes away. Its files stay in the vault.': 'Seule la section disparaît. Ses fichiers restent dans le coffre.', 'Go to "{0}"': 'Aller à « {0} »',
+  'Put in a section...': 'Mettre dans une section...', 'Put "{0}" in a section': 'Mettre « {0} » dans une section', 'Put in the section': 'Mettre dans la section', 'New section': 'Nouvelle section', 'A new section': 'Une nouvelle section', 'Name of the new section': 'Nom de la nouvelle section',
+  'A section of the side bar. The files stay where they are.': 'Une section de la barre latérale. Les fichiers restent où ils sont.', 'Create section': 'Créer la section', 'New section in the side bar': 'Nouvelle section dans la barre latérale',
+  'Open the home note': 'Ouvrir la note d\'accueil', 'The home note sits at the centre of the galaxy. It is a good place for the links you come back to most.': 'La note d\'accueil est au centre de la galaxie. C\'est un bon endroit pour les liens auxquels vous revenez le plus.',
+  'In the side bar: go to a row': 'Dans la barre latérale : aller à une ligne', 'Arrows, Home, End, a letter': 'Flèches, début, fin, une lettre', 'In the side bar: change the order': 'Dans la barre latérale : changer l\'ordre',
+  '{0} pixels': '{0} pixels', 'Width of the files panel': 'Largeur du panneau des fichiers', 'Width of the details panel': 'Largeur du panneau des détails', 'Drag to change the width. Double click for the usual one.': 'Faites glisser pour changer la largeur. Double-cliquez pour la largeur habituelle.',
+  'Show the whole board': 'Montrer tout le tableau',
+
+  // Archive
+  'Move to the archive': 'Placer dans les archives', 'Take out of the archive': 'Sortir des archives', 'Archive, or take out of the archive': 'Archiver, ou sortir des archives', 'Show archived notes': 'Montrer les notes archivées',
+  '"{0}" is in the archive. It can still be found and opened.': '« {0} » est dans les archives. On peut toujours y chercher et l\'ouvrir.', '"{0}" is out of the archive.': '« {0} » n\'est plus dans les archives.',
+
+  // Tasks
+  'Show open tasks': 'Afficher les tâches ouvertes', 'No open task': 'Aucune tâche ouverte', 'No open task here': 'Aucune tâche ouverte ici', 'The notes that fit these filters have nothing left to do.': 'Les notes qui correspondent à ces filtres n\'ont plus rien à faire.',
+  'In a note, start a line with - [ ] to write a task. It appears here until it is ticked.': 'Dans une note, commencez une ligne par - [ ] pour écrire une tâche. Elle reste ici jusqu\'à ce qu\'elle soit cochée.', 'Show every task': 'Montrer toutes les tâches', 'Empty task': 'Tâche vide',
+  'Open': 'Ouvrir', 'Open {0} at this task': 'Ouvrir {0} à cette tâche',
+
+  // Previous versions
+  'Previous versions': 'Versions précédentes', 'Previous versions...': 'Versions précédentes...', 'Previous versions of "{0}"': 'Versions précédentes de « {0} »', 'Reading the earlier versions.': 'Lecture des versions précédentes.', 'The earlier versions could not be read: {0}': 'Les versions précédentes n\'ont pas pu être lues : {0}',
+  'There is no earlier version yet.': 'Il n\'y a pas encore de version précédente.', 'Ephemeris keeps one before it writes over a file, at most every 5 minutes while you write. Each is kept for 90 days.': 'Ephemeris en garde une avant d\'écrire par-dessus un fichier, au plus toutes les 5 minutes pendant que vous écrivez. Chacune est gardée 90 jours.',
+  'Before a note or a board is written over, its text is kept on this Mac: at most every 5 minutes, then one a day, for 90 days.': 'Avant chaque écriture, l\'ancien texte d\'une note ou d\'un tableau est gardé sur ce Mac : un toutes les 5 minutes au plus, puis un par jour, pendant 90 jours.',
+  'Before a change': 'Avant une modification', 'Set aside after a conflict': 'Mise de côté après un conflit', 'Replaced by an earlier version': 'Remplacée par une version précédente', 'What changes': 'Ce qui change', 'Restore this version': 'Restaurer cette version',
+  'Today, {0}': 'Aujourd\'hui, {0}', 'today at {0}': 'aujourd\'hui à {0}', '{0} at {1}': '{0} à {1}', 'The version of {0} is back. The text it replaced is in the previous versions.': 'Version restaurée : {0}. Le texte remplacé est dans les versions précédentes.',
+  'Same as the present text.': 'Identique au texte actuel.', 'Same cards and connections. Their places or colours differ.': 'Mêmes cartes et mêmes liaisons. Leurs places ou leurs couleurs diffèrent.', 'Restoring brings back {0} and takes away {1}.': 'La restauration rend {0} et retire {1}.',
+  'Comes back:': 'Revient :', 'Goes away:': 'Disparaît :', '{0} lines without a change': '{0} lignes sans changement', 'Group: {0}': 'Groupe : {0}',
+  'Saved, but without a copy of the version before: {0}': 'Enregistré, mais sans copie de la version d\'avant : {0}', 'This file was changed by another app at the same time. Open it to choose.': 'Ce fichier a été modifié par une autre app au même moment. Ouvrez-le pour choisir.',
 };

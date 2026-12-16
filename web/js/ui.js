@@ -11,14 +11,18 @@ export function h(tag, props, ...kids) {
     else if (k === 'text') el.textContent = v;
     else if (k === 'value') el.value = v;
     else if (k === 'css') for (const [p, x] of Object.entries(v)) el.style.setProperty(p, x);
+    else if (k === 'tip' || k === 'keys') el.dataset[k] = v;
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
   // A control that is only an icon shows its name when pointed at.
-  if (tag === 'button' && props?.class?.split(' ').includes('icon') && !props.title) el.title = props['aria-label'];
+  if (tag === 'button' && props?.class?.split(' ').includes('icon') && !props.tip && props['aria-label']) el.dataset.tip = props['aria-label'];
   el.append(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false));
   return el;
 }
+
+// Gives a control that is only an icon its name, for the ear and for the eye.
+export function name(el, words) { el.setAttribute('aria-label', words); el.dataset.tip = words; }
 
 const NS = 'http://www.w3.org/2000/svg';
 export function svg(tag, props = {}, ...kids) {
@@ -124,22 +128,24 @@ export function pinch(el, zoom) {
   el.addEventListener('gestureend', e => e.preventDefault());
 }
 
+// items: [{ label, run, keys, disabled }], '-' for a line between two groups. Empty ones are left out.
 let closeMenu = null;
 export function menu(anchor, items) {
   closeMenu?.();
-  const back = document.activeElement;
-  const el = h('div', { class: 'menu', role: 'menu' }, items.filter(Boolean).map(i =>
-    h('button', { type: 'button', role: 'menuitem', tabindex: '-1', text: i.label, onclick: () => { close(); i.run(); } })));
+  const back = document.activeElement, rows = items.filter(Boolean).filter((x, i, all) => x !== '-' || (i > 0 && i < all.length - 1 && all[i - 1] !== '-'));
+  const el = h('div', { class: 'menu', role: 'menu' }, rows.map(i => (i === '-' ? h('div', { class: 'menu-line', role: 'separator' })
+    : h('button', { type: 'button', role: 'menuitem', tabindex: '-1', disabled: i.disabled, onclick: () => { close(true); i.run(); } }, h('span', { text: i.label }), i.keys && h('kbd', { text: i.keys })))));
+  const all = [...el.querySelectorAll('button:not(:disabled)')];
   const close = focusBack => {
     el.remove();
     removeEventListener('mousedown', outside, true);
     removeEventListener('blur', close);
     closeMenu = null;
-    if (focusBack === true) back?.focus?.();
+    if (focusBack === true) back?.focus?.({ preventScroll: true });
   };
   const outside = e => { if (!el.contains(e.target)) close(); };
   el.addEventListener('keydown', e => {
-    const all = [...el.children], i = all.indexOf(document.activeElement);
+    const i = all.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') all[(i + 1) % all.length].focus();
     else if (e.key === 'ArrowUp') all[(i - 1 + all.length) % all.length].focus();
     else if (e.key === 'Home') all[0].focus();
@@ -155,6 +161,6 @@ export function menu(anchor, items) {
   el.style.top = `${r.bottom + el.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - el.offsetHeight - 4) : r.bottom + 4}px`;
   addEventListener('mousedown', outside, true);
   addEventListener('blur', close);
-  el.firstElementChild.focus();
+  all[0]?.focus();
   closeMenu = close;
 }

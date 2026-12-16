@@ -156,11 +156,9 @@ export function setupDialog(app) {
       h('div', { class: 'setting' }, h('div', {}, h('strong', { text: app.vaultName }), h('span', { text: app.vaultPath })), button(t('Open another vault'), () => { box.close(); app.run('vault.open'); })),
       h('div', { class: 'setting' }, h('div', {}, h('strong', { text: home ? baseName(home) : t('No home note yet') }), h('span', { text: home ? t('Home note, at the centre of the galaxy') : t('It sits at the centre of the galaxy') })),
         home ? button(t('Open it'), () => go(home)) : button(t('Create a home note'), async () => {
-          const path = `${t('Home')}.md`;
-          if (!(await app.ask('note.create', { path, content: `# ${t('Home')}\n\n${t('This note is the centre of your galaxy. Link the notes you come back to most.')}\n` }))) return;
-          await app.scan();
-          go(path);
-        })));
+          if (await app.createHome()) box.close();
+        })),
+      h('div', { class: 'setting' }, h('div', {}, h('strong', { text: t('Previous versions') }), h('span', { text: t('Before a note or a board is written over, its text is kept on this Mac: at most every 5 minutes, then one a day, for 90 days.') })), button(t('Show in Finder'), () => app.ask('versions.reveal'))));
   };
 
   // --- Language ---

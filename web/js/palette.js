@@ -2,6 +2,7 @@
 // With `pick` it only chooses a note, for instance to put it on a board.
 import { h, removeOnClose } from './ui.js';
 import { fuzzy, cleanName } from './vault-index.js';
+import { able } from './commands.js';
 import { t } from './words.js';
 
 export function openPalette(app, start = '', { pick = null, title = t('Find notes and commands') } = {}) {
@@ -23,7 +24,7 @@ export function openPalette(app, start = '', { pick = null, title = t('Find note
   function search() {
     const q = input.value.trim(), notes = [...app.index.notes.values()], boards = pick ? [] : [...app.index.boards.values()];
     const open = (path, more) => (pick ? pick(path) : app.openNote(path, more));
-    const commands = pick ? [] : app.commands.filter(c => !c.silent && (!c.note || app.note));
+    const commands = pick ? [] : app.commands.filter(c => !c.silent && able(app, c));
     const groups = [];
     if (!q) {
       const recent = (pick ? [app.state.current, ...app.recent()] : app.recent()).map(p => app.file(p)).filter(f => f && (!pick || app.index.notes.has(f.path))).slice(0, 6);

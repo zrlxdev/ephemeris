@@ -1,7 +1,9 @@
-// The library: the same notes as a list, as cards, or in columns by status.
+// The library: the same notes as a list, as cards, in columns by status, or as the tasks they still hold.
 // It stores nothing of its own. A column is a property written in the notes, and dropping a card there changes that line.
+// A task is a line of a note: ticking it here ticks it there.
 import { $, h, menu } from './ui.js';
-import { excerpt } from './markdown.js';
+import { excerpt, openTasks, plain, toggleTask } from './markdown.js';
+import { statusDialog } from './file-dialogs.js';
 import { count, known, t } from './words.js';
 import { ago } from './dates.js';
 
@@ -16,6 +18,8 @@ export class LibraryView {
   settings = { mode: 'list', sort: 'edited', by: 'status' };
   filter = { text: '', folder: '', tag: '' };
   shown = PAGE;
+  // Tasks ticked since this page was opened: they stay, struck through, so that a wrong click can be taken back.
+  #ticked = new Map();
 
   constructor(app) {
     this.app = app;
@@ -27,7 +31,7 @@ export class LibraryView {
     this.tag = select('lib-tag', tag => this.#narrow({ tag }));
     this.sort = select('lib-sort', sort => this.#keep({ sort }));
     this.by = select('lib-by', by => this.#keep({ by }));
-    this.modes = ['list', 'cards', 'status'].map(mode => h('button', { type: 'button', 'data-mode': mode, text: { list: t('List'), cards: t('Cards'), status: t('Status') }[mode], onclick: () => this.#keep({ mode }) }));
+    this.modes = ['list', 'cards', 'status', 'tasks'].map(mode => h('button', { type: 'button', 'data-mode': mode, text: { list: t('List'), cards: t('Cards'), status: t('Status'), tasks: t('Tasks') }[mode], onclick: () => { this.#ticked.clear(); this.#keep({ mode }); } }));
     this.total = h('p', { class: 'hint', role: 'status' });
     this.clear = h('button', { type: 'button', text: t('Clear filters'), onclick: () => { this.only({}); this.render(); this.search.focus(); } });
     const field = (label, input) => h('div', { class: 'field' }, h('label', { for: input.id, text: label }), input);
@@ -41,6 +45,13 @@ export class LibraryView {
   #narrow(change) { Object.assign(this.filter, change); this.shown = PAGE; this.render(); }
   // Starts again from one filter, for instance the folder named above a note.
   only(filter) { this.filter = { text: '', folder: '', tag: '', ...filter }; this.shown = PAGE; }
+  // Every task left to do, or the notes again.
+  tasks() { this.only({}); this.#ticked.clear(); this.#mode('tasks'); }
+  notes() { if (this.settings.mode === 'tasks') this.#mode('list'); }
+  #mode(mode) { this.settings.mode = mode; this.app.savePref('library', JSON.stringify(this.settings)); }
+
+  // Archived notes are only listed when their folder is asked for.
+  #away(n) { const { app } = this; return app.archived(n.path) && !`${this.filter.folder}/`.startsWith(`${app.archiveFolder}/`); }
 
   #options(select, rows, value) {
     select.replaceChildren(...rows.map(([v, text]) => h('option', { value: v, text })));
@@ -51,13 +62,13 @@ export class LibraryView {
     const { index } = this.app, { text, folder, tag } = this.filter, words = text.trim().toLowerCase(), links = new Map(index.graph().nodes.map(n => [n.id, n.links]));
     const order = { edited: (a, b) => b.mtime - a.mtime, links: (a, b) => links.get(b.path) - links.get(a.path), todo: (a, b) => b.meta.todo - a.meta.todo }[this.settings.sort] || (() => 0);
     this.links = links;
-    return [...index.notes.values()].filter(n => (!words || n.name.toLowerCase().includes(words)) && (!folder || n.folder === folder || n.folder.startsWith(`${folder}/`)) && (!tag || [...n.meta.tags].some(x => same(x, tag) || x.toLowerCase().startsWith(`${tag.toLowerCase()}/`))))
+    return [...index.notes.values()].filter(n => !this.#away(n) && (!words || n.name.toLowerCase().includes(words)) && (!folder || n.folder === folder || n.folder.startsWith(`${folder}/`)) && (!tag || [...n.meta.tags].some(x => same(x, tag) || x.toLowerCase().startsWith(`${tag.toLowerCase()}/`))))
       .sort((a, b) => order(a, b) || a.name.localeCompare(b.name, 'en', { numeric: true }));
   }
 
   render() {
     if (this.host.hidden) return;
-    const { index } = this.app, { settings, filter } = this, all = index.notes.size;
+    const { index } = this.app, { settings, filter } = this, all = [...index.notes.values()].filter(n => !this.#away(n)).length;
     // Only folders that hold a note, with the folders above them.
     const folders = [...new Set([...index.notes.values()].flatMap(n => n.folder.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'))))].filter(Boolean);
     const groups = index.properties().map(p => p.name), by = groups.includes(settings.by) ? settings.by : 'status';
@@ -72,16 +83,18 @@ export class LibraryView {
     if (document.activeElement !== this.search) this.search.value = filter.text;
     for (const b of this.modes) b.setAttribute('aria-pressed', String(b.dataset.mode === settings.mode));
     const notes = this.#notes(), narrowed = !!(filter.text.trim() || filter.folder || filter.tag);
-    this.total.textContent = narrowed ? t`${notes.length} of ${count(all, 'note')}` : count(all, 'note');
+    const left = settings.mode === 'tasks' && notes.reduce((n, x) => n + x.meta.todo, 0);
+    this.total.textContent = left !== false ? count(left, 'open task') : narrowed ? t`${notes.length} of ${count(all, 'note')}` : count(all, 'note');
     this.clear.hidden = !narrowed;
 
     const focused = this.body.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     if (!notes.length) this.#empty(all);
+    else if (settings.mode === 'tasks') this.#tasks(notes, narrowed);
     else if (settings.mode === 'status') this.#columns(notes, by);
     else {
       const some = notes.slice(0, this.shown), more = notes.length - some.length;
       this.body.replaceChildren(settings.mode === 'cards' ? h('ul', { class: 'lib-cards' }, some.map(n => h('li', {}, this.#tile(n)))) : this.#table(some, by, groups.includes(by)),
-        ...(more > 0 ? [h('button', { type: 'button', class: 'lib-more', 'data-key': 'more', text: t`Show ${Math.min(PAGE, more)} more`, onclick: () => { this.shown += PAGE; this.render(); } })] : []));
+        ...(more > 0 ? [this.#more(more)] : []));
     }
     if (focused) [...this.body.querySelectorAll('[data-key]')].find(b => b.dataset.key === focused)?.focus({ preventScroll: true });
   }
@@ -90,6 +103,36 @@ export class LibraryView {
     this.body.replaceChildren(h('div', { class: 'blank' }, h('h2', { text: all ? t('No note matches') : t('This vault has no notes yet') }), h('p', { text: all ? t('Nothing fits these filters together.') : t('Notes you write appear here.') }),
       h('div', { class: 'actions' }, all ? h('button', { type: 'button', class: 'primary', text: t('Show every note'), onclick: () => { this.only({}); this.render(); } }) : h('button', { type: 'button', class: 'primary', text: t('New note'), onclick: () => this.app.run('note.new') }))));
   }
+
+  // The tasks of each note, under its name. A box writes in the note at once, like the one in the note itself.
+  #tasks(notes, narrowed) {
+    const { app } = this, rows = notes.filter(n => n.meta.todo || this.#ticked.get(n.path)?.size), some = rows.slice(0, this.shown), more = rows.length - some.length;
+    if (!rows.length) {
+      this.body.replaceChildren(h('div', { class: 'blank' }, h('h2', { text: narrowed ? t('No open task here') : t('No open task') }), h('p', { text: narrowed ? t('The notes that fit these filters have nothing left to do.') : t('In a note, start a line with - [ ] to write a task. It appears here until it is ticked.') }),
+        narrowed && h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', text: t('Show every task'), onclick: () => { this.only({}); this.render(); } }))));
+      return;
+    }
+    const item = (n, { line, text }, done) => h('li', {}, h('label', { class: `task${done ? ' done' : ''}` },
+      h('input', { type: 'checkbox', checked: done, 'data-key': `${n.path} ${line}`, onchange: () => this.#tick(n.path, line, !done) }), h('span', { text: text || t('Empty task') })),
+      h('button', { type: 'button', class: 'mini', text: t('Open'), 'aria-label': t`Open ${n.name} at this task`, onclick: () => app.openNote(n.path, { line }) }));
+    this.body.replaceChildren(h('div', { class: 'lib-tasks' }, some.map(n => {
+      const lines = n.content.split('\n'), done = [...(this.#ticked.get(n.path) || [])].filter(i => /^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]/.test(lines[i] || '')).map(line => ({ line, done: true, text: plain(lines[line].replace(/^\s*(?:[-*+]|\d+[.)])\s+\[.\]\s*/, '')) }));
+      const all = [...openTasks(n), ...done].sort((a, b) => a.line - b.line);
+      return h('section', { 'aria-label': n.name }, h('header', {}, h('button', { type: 'button', class: 'lib-name', 'data-key': n.path, onclick: () => app.openNote(n.path) }, h('strong', { text: n.name }), n.folder && h('small', { text: n.folder })), n.meta.todo > 0 && h('small', { class: 'badge', text: String(n.meta.todo) })),
+        h('ul', {}, all.map(x => item(n, x, !!x.done))));
+    })), ...(more > 0 ? [this.#more(more)] : []));
+  }
+
+  #tick(path, line, done) {
+    const { app } = this, note = app.index.notes.get(path);
+    if (!note) return;
+    if (!this.#ticked.has(path)) this.#ticked.set(path, new Set());
+    if (done) this.#ticked.get(path).add(line); else this.#ticked.get(path).delete(line);
+    app.edit(path, toggleTask(note.content, line));
+    this.render();
+  }
+
+  #more(left) { return h('button', { type: 'button', class: 'lib-more', 'data-key': 'more', text: t`Show ${Math.min(PAGE, left)} more`, onclick: () => { this.shown += PAGE; this.render(); } }); }
 
   #value(n, by) { const v = n.meta.data[by]; return typeof v === 'string' ? v : ''; }
   #tags(n) { return [...n.meta.tags].map(x => `#${x}`).join(' '); }
@@ -120,7 +163,7 @@ export class LibraryView {
       h('h2', {}, h('span', { text: title }), h('small', { text: String(here.length) })),
       here.length ? h('ul', {}, few.map(n => {
         const change = h('button', { type: 'button', class: 'mini', 'data-key': `${n.path} move`, text: t('Move'), 'aria-label': t`Change the ${known(by)} of ${n.name}`, 'aria-haspopup': 'menu',
-          onclick: () => menu(change, [...values.filter(v => !same(v, this.#value(n, by))).map(v => ({ label: v, run: () => move(n.path, v) })), value && { label: t`No ${known(by)}`, run: () => move(n.path, '') }, { label: t('Another one...'), run: () => app.statusDialog(n.path, by) }]) });
+          onclick: () => menu(change, [...values.filter(v => !same(v, this.#value(n, by))).map(v => ({ label: v, run: () => move(n.path, v) })), value && { label: t`No ${known(by)}`, run: () => move(n.path, '') }, { label: t('Another one...'), run: () => statusDialog(app, n.path, by) }]) });
         return h('li', {}, this.#tile(n, { draggable: 'true', ondragstart: e => { e.dataTransfer.setData('application/x-ephemeris-file', n.path); e.dataTransfer.effectAllowed = 'copyMove'; } }), change);
       })) : h('p', { class: 'hint', text: t('Drop a note here.') }), here.length > few.length && h('p', { class: 'hint', text: t`${here.length - few.length} more. Use the filters to narrow the list.` }));
       return zone;

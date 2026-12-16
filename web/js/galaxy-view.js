@@ -14,7 +14,7 @@ export const FOLDER_COLORS = ['#8fd0c0', '#f0c674', '#8fb8f0', '#f09a9a', '#c3ae
 const INK = '#e9eee9', SIGNAL = '#ff6b2c', VOID = '#080d0e', PITCH = 0.6, TURN = 2 * Math.PI;
 const PLUS = 'M10 4v12M4 10h12', MINUS = 'M4 10h12';
 // What the filters are when nothing is filtered.
-const OPEN = { filter: '', tag: '', unwritten: true, dated: true, alone: true, hubs: 0, folder: null };
+const OPEN = { filter: '', tag: '', unwritten: true, dated: true, alone: true, archived: false, hubs: 0, folder: null };
 const parts = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 // Stars are mostly silver, with a breath of their folder's colour.
 const silver = hex => parts(hex).map((v, i) => Math.round(v * 0.5 + [238, 242, 240][i] * 0.5)).join(',');
@@ -56,11 +56,11 @@ export class GalaxyView {
     this.hud = new Hud(app);
     this.legend = this.hud.legend;
     this.next = h('button', { type: 'button', class: 'sky-next', hidden: true });
-    this.motion = h('button', { type: 'button', title: t('Space'), onclick: () => this.keep({ paused: !this.settings.paused }) });
-    this.infoKey = h('button', { type: 'button', title: 'H', onclick: () => this.keep({ info: !this.settings.info }) });
-    this.filters = h('button', { type: 'button', 'aria-controls': 'side', onclick: () => app.togglePanel('side') });
+    this.motion = h('button', { type: 'button', tip: t('Pause or resume the orbits'), keys: t('Space'), onclick: () => this.keep({ paused: !this.settings.paused }) });
+    this.infoKey = h('button', { type: 'button', tip: t('Show or hide galaxy info'), keys: 'H', onclick: () => this.keep({ info: !this.settings.info }) });
+    this.filters = h('button', { type: 'button', 'aria-controls': 'side', onclick: () => app.panels.toggle('side') });
     this.scope = h('div', { class: 'scope' });
-    const zoom = [h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom out'), onclick: () => this.zoom(0.8) }, icon(MINUS)), h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom in'), onclick: () => this.zoom(1.25) }, icon(PLUS)), h('button', { type: 'button', text: t('Fit'), title: t('Show it whole (0)'), onclick: () => this.whole() })];
+    const zoom = [h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom out'), onclick: () => this.zoom(0.8) }, icon(MINUS)), h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom in'), onclick: () => this.zoom(1.25) }, icon(PLUS)), h('button', { type: 'button', text: t('Fit'), tip: t('Show it whole'), keys: '0', onclick: () => this.whole() })];
     this.host.append(h('h1', { class: 'sr', text: t('Galaxy') }), back, dust, this.canvas, this.empty, this.hud.host, this.scope, this.card, h('div', { class: 'sky-tools' }, this.next, this.filters, zoom, this.motion, this.infoKey));
     this.ctx = this.canvas.getContext('2d');
     this.sky = new Sky(back);
@@ -121,7 +121,8 @@ export class GalaxyView {
   // --- Contents ---
 
   refresh() {
-    const { index } = this.app, { nodes, edges } = index.graph(), { filter, tag, unwritten, dated, alone, hubs, folder, depth } = this.options, { centre } = this;
+    const { app } = this, { index } = app, { nodes: every, edges } = index.graph(), { filter, tag, unwritten, dated, alone, archived, hubs, folder, depth } = this.options, { centre } = this;
+    const nodes = archived ? every : every.filter(n => n.id === centre || !app.archived(n.id));
     const top = id => (id.includes('/') && !id.startsWith('?') ? id.split('/')[0] : '');
     const counts = new Map();
     for (const n of nodes) { n.folder = top(n.id); if (n.folder) counts.set(n.folder, (counts.get(n.folder) || 0) + 1); }
@@ -540,7 +541,7 @@ export class GalaxyView {
     const go = change => { this.set(change); this.whole(); };
     this.scope.replaceChildren(...[
       h('div', { class: 'switch', role: 'group', 'aria-label': t('What the galaxy shows') }, key('all', t('Whole vault'), !centre, () => go({ around: false })),
-        key('around', name ? t`Around ${short(baseName(name))}` : t('Around a note'), !!centre, () => go({ around: true }), { disabled: !name, title: name ? baseName(name) : t('Open a note first') })),
+        key('around', name ? t`Around ${short(baseName(name))}` : t('Around a note'), !!centre, () => go({ around: true }), { disabled: !name, tip: name ? baseName(name) : t('Open a note first') })),
       centre && h('div', { class: 'switch', role: 'group', 'aria-label': t('Links away from the note') }, [1, 2, 3].map(d => key(`d${d}`, count(d, 'link'), options.depth === d, () => go({ depth: d })))),
       centre && current && centre !== current && h('button', { type: 'button', 'data-key': 'return', text: t`Return to ${short(baseName(current))}`, onclick: () => go({ centre: null }) }),
     ].filter(Boolean));
@@ -567,7 +568,7 @@ export class GalaxyView {
     this.next.hidden = !event;
     if (!event) return;
     this.next.textContent = text;
-    this.next.onclick = () => this.app.showEvent(event);
+    this.next.onclick = () => this.app.days.show(event);
   }
 
   open(node) { this.select(null); if (node.written) this.app.openNote(node.id); else this.app.follow(node.name); }

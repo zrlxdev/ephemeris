@@ -32,15 +32,14 @@ export class BoardsView {
   constructor(app) {
     this.app = app;
     this.host = $('#view-boards');
-    try { this.seen = new Map(Object.entries(JSON.parse(app.prefs.boardCams || '{}'))); } catch { this.seen = new Map(); }
     this.list = h('div', { class: 'board-list' });
 
     this.title = h('input', { class: 'title', 'aria-label': t('Board name'), spellcheck: 'false', autocomplete: 'off', onchange: () => this.#rename(),
       onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); this.title.blur(); this.stage.focus(); } if (e.key === 'Escape') { this.title.value = this.file.name; this.title.blur(); } } });
     this.saved = h('span', { class: 'save-state' });
-    this.back = h('button', { type: 'button', class: 'icon', 'aria-label': t('Undo'), title: t('Undo (⌘Z)'), onclick: () => this.undo() }, icon(ICONS.undo));
-    this.again = h('button', { type: 'button', class: 'icon', 'aria-label': t('Redo'), title: t('Redo (⇧⌘Z)'), onclick: () => this.redo() }, icon(ICONS.redo));
-    const more = h('button', { class: 'icon', type: 'button', 'aria-label': t('Board actions'), 'aria-haspopup': 'menu', onclick: () => menu(more, app.noteActions(this.file.path)) }, icon(ICONS.more, 'dots'));
+    this.back = h('button', { type: 'button', class: 'icon', 'aria-label': t('Undo'), keys: '⌘Z', onclick: () => this.undo() }, icon(ICONS.undo));
+    this.again = h('button', { type: 'button', class: 'icon', 'aria-label': t('Redo'), keys: '⇧⌘Z', onclick: () => this.redo() }, icon(ICONS.redo));
+    const more = h('button', { class: 'icon', type: 'button', 'aria-label': t('Board actions'), 'aria-haspopup': 'menu', onclick: () => menu(more, fileActions(app, this.file.path)) }, icon(ICONS.more, 'dots'));
     this.banner = h('div', { class: 'banner', role: 'alert', hidden: true });
 
     this.wires = svg('svg', { class: 'wires', width: 1, height: 1 });
@@ -53,7 +52,7 @@ export class BoardsView {
     this.foot = h('div', { class: 'board-tools' },
       h('button', { type: 'button', class: 'primary', text: t('Add note'), onclick: () => this.addNote() }), h('button', { type: 'button', text: t('Write a card'), onclick: () => this.addText() }),
       h('span', { class: 'gap' }), h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom out'), onclick: () => this.zoom(0.8) }, icon('M4 10h12')), this.level,
-      h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom in'), onclick: () => this.zoom(1.25) }, icon('M10 4v12M4 10h12')), h('button', { type: 'button', text: t('Fit'), title: t('Show the whole board (0)'), onclick: () => this.whole() }));
+      h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom in'), onclick: () => this.zoom(1.25) }, icon('M10 4v12M4 10h12')), h('button', { type: 'button', text: t('Fit'), tip: t('Show the whole board'), keys: '0', onclick: () => this.whole() }));
     this.page = h('div', { class: 'board' },
       h('header', { class: 'board-head' }, h('div', { class: 'note-name' }, h('div', { class: 'crumb-line' }, h('nav', { class: 'crumbs', 'aria-label': t('All boards') }, h('button', { type: 'button', text: t('Boards'), onclick: () => app.openBoard(null) })), this.saved), h('h1', { class: 'sr', text: t('Board') }), this.title),
         h('div', { class: 'note-tools' }, this.back, this.again, more)),
@@ -64,6 +63,9 @@ export class BoardsView {
   }
 
   // --- Opening ---
+
+  // Another vault: how far each of its boards was moved and zoomed.
+  enter() { this.seen = new Map(Object.entries(this.app.ownJson('boardCams', {}))); }
 
   // Shows the board of the app's state, or the list of boards.
   load() {
@@ -290,7 +292,7 @@ export class BoardsView {
       if (!this.file) return;
       this.seen.delete(this.file.path);
       this.seen.set(this.file.path, [Math.round(x), Math.round(y), +k.toFixed(3)]);
-      this.app.savePref('boardCams', JSON.stringify(Object.fromEntries([...this.seen].slice(-40))));
+      this.app.saveOwn('boardCams', JSON.stringify(Object.fromEntries([...this.seen].slice(-40))));
     }, 500);
   }
 
@@ -375,7 +377,7 @@ export class BoardsView {
     let el = this.cards.get(n.id);
     if (!el) {
       el = h('div', { 'data-id': n.id, tabindex: '0', role: 'button' }, h('p', { class: 'card-name' }), h('div', { class: 'card-body reader', inert: true }),
-        ['top', 'right', 'bottom', 'left'].map(s => h('i', { class: `port ${s}`, 'data-side': s, 'aria-hidden': 'true', title: t('Drag to another card to connect them') })), h('i', { class: 'grip', 'aria-hidden': 'true', title: t('Drag to resize') }));
+        ['top', 'right', 'bottom', 'left'].map(s => h('i', { class: `port ${s}`, 'data-side': s, 'aria-hidden': 'true', tip: t('Drag to another card to connect them') })), h('i', { class: 'grip', 'aria-hidden': 'true', tip: t('Drag to resize') }));
       this.cards.set(n.id, el);
     }
     const writing = this.writing?.n.id === n.id, color = tone(n.color);
@@ -447,8 +449,8 @@ export class BoardsView {
       const colour = button(t('Colour'), () => menu(colour, [{ label: t('No colour'), run: () => this.#paintTone('') }, ...Object.entries(TONES).map(([v, label]) => ({ label, run: () => this.#paintTone(v) }))]), { 'aria-haspopup': 'menu' });
       say = only ? this.name(only) : count(nodes.length, 'card');
       const first = { note: t('Open note'), board: t('Open board'), text: t('Write'), group: t('Rename'), link: t('Open link'), image: t('Show in Finder'), file: t('Show in Finder'), missing: /\.md$/i.test(only?.file || '') ? t('Write it again') : '' }[kind];
-      rows = [first && button(first, () => this.open(only.id)), kind === 'text' && button(t('Turn into a note'), () => this.#toNote(only)), only && button(t('Connect'), () => this.#link(only.id), { title: 'C' }),
-        nodes.length > 1 && button(t('Group'), () => this.group()), colour, button(nodes.length > 1 ? t('Take them off') : kind === 'text' || kind === 'group' ? t('Remove') : t('Take off'), () => this.remove(), { title: kind === 'note' ? t('The note stays in the vault') : null })];
+      rows = [first && button(first, () => this.open(only.id)), kind === 'text' && button(t('Turn into a note'), () => this.#toNote(only)), only && button(t('Connect'), () => this.#link(only.id), { tip: t('Connect'), keys: 'C' }),
+        nodes.length > 1 && button(t('Group'), () => this.group()), colour, button(nodes.length > 1 ? t('Take them off') : kind === 'text' || kind === 'group' ? t('Remove') : t('Take off'), () => this.remove(), { tip: kind === 'note' ? t('The note stays in the vault') : null })];
     }
     this.tools.hidden = !rows.length || !!this.writing;
     this.tools.replaceChildren(h('p', { role: this.linking ? 'status' : null, text: say }), ...rows.filter(Boolean));
@@ -465,7 +467,7 @@ export class BoardsView {
   // The cards as a list, and the links of the chosen note that are not on the board yet.
   side(quiet = false) {
     const { board, app } = this, key = JSON.stringify([this.file?.path, board?.nodes.map(n => [n.id, this.name(n)]), [...this.picked]]);
-    if (quiet) { if (this.sideKey !== key && app.state.view === 'boards' && !$('#side').hidden) { clearTimeout(this.sideTimer); this.sideTimer = setTimeout(() => app.renderSide(), 60); } return []; }
+    if (quiet) { if (this.sideKey !== key && app.state.view === 'boards' && !$('#side').hidden) { clearTimeout(this.sideTimer); this.sideTimer = setTimeout(() => app.details.render(), 60); } return []; }
     this.sideKey = key;
     if (!board) return [h('section', {}, h('h2', { text: t('Cards') }), h('p', { class: 'hint', text: this.file ? t('This board cannot be read.') : t('Open a board to see its cards here.') }))];
     const only = this.picked.size === 1 && this.#node([...this.picked][0]), own = only?.type === 'file' && app.index.notes.has(only.file) ? only.file : null, on = new Set(board.nodes.map(n => n.file).filter(Boolean));

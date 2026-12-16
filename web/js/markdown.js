@@ -72,7 +72,7 @@ const decode = s => { try { return decodeURIComponent(s); } catch { return s; } 
 
 export function analyse(text) {
   const fm = frontmatter(text);
-  const out = { data: fm.data, links: [], headings: [], tags: new Set(), todo: 0 };
+  const out = { data: fm.data, links: [], headings: [], tags: new Set(), todo: 0, tasks: [] };
   for (const t of [].concat(fm.data.tags || [], fm.data.tag || [])) {
     for (const one of String(t).split(/[,\s]+/)) if (one) out.tags.add(one.replace(/^#/, ''));
   }
@@ -86,7 +86,7 @@ export function analyse(text) {
       const clean = raw.replace(/(`+)([^`]|[^`].*?[^`])\1(?!`)/g, m => ' '.repeat(m.length));
       const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(clean);
       if (h) out.headings.push({ level: h[1].length, text: h[2].replace(/[*_=~`]|\[\[|\]\]/g, ''), line });
-      if (/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+\S/.test(clean)) out.todo++;
+      if (/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+\S/.test(clean)) { out.todo++; out.tasks.push(line); }
       for (const m of clean.matchAll(WIKI)) {
         const start = pos + m.index + m[1].length + 2;
         out.links.push({ target: m[2].trim(), line, start, end: start + m[2].length, embed: !!m[1], wiki: true, text: raw.trim() });
@@ -156,7 +156,7 @@ function inline(src, ctx) {
     .replace(/==(?=\S)([\s\S]*?\S)==/g, '<mark>$1</mark>');
   const noteLink = (target, section, label) => {
     const path = target ? ctx.resolve(target) : ctx.path;
-    return keep(`<a href="#" data-note="${esc(target)}" data-section="${esc((section || '').slice(1))}"${path ? '' : ` class="unwritten" title="${esc(say('Not written yet. Click to create it.'))}"`}>${emphasis(esc(label))}</a>`);
+    return keep(`<a href="#" data-note="${esc(target)}" data-section="${esc((section || '').slice(1))}"${path ? '' : ` class="unwritten" data-tip="${esc(say('Not written yet. Click to create it.'))}"`}>${emphasis(esc(label))}</a>`);
   };
   const image = (target, alt, width) => {
     const url = /^https:\/\//i.test(target) ? target : ctx.asset(target);
@@ -290,6 +290,15 @@ export function render(text, ctx) {
   const lines = text.slice(fm.length).split(/\r?\n/).map((t, k) => ({ t, n: k + fm.lines }));
   return blocks(lines, ctx);
 }
+
+// The tasks left to do in a note: [{ line, text }].
+export function openTasks(note) {
+  const lines = note.meta.tasks.length ? note.content.split('\n') : [];
+  return note.meta.tasks.map(line => ({ line, text: plain(lines[line].replace(/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+/, '')) }));
+}
+
+// A line as it reads, without the signs that style it.
+export const plain = s => s.replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(\*\*|__|~~|==|`)(.+?)\1/g, '$2').replace(/(^|\s)[*_](\S[^*_]*)[*_](?=\s|[.,;:!?]|$)/g, '$1$2').trim();
 
 export function toggleTask(text, line) {
   const lines = text.split('\n');
