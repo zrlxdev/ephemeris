@@ -55,6 +55,20 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 3 (the reference moves all the time; Pause an
 | Selection bar always at the top of the board | What can be done is named in words, in one place, instead of hidden behind a right click |
 | Only names when a board is seen from afar | Small text would be grey noise; names keep a readable size |
 | Library: list, cards, status | Three questions: which one, what does it say, where does it stand. All read the same files; a status is a line in the note |
+| Side bar: pages, then sections | What one opens every day comes before the tree of folders. The order belongs to the user: drag, or ⌥↑ and ⌥↓ |
+| Favourites and own sections point at files | A note can be in several lists and stays in one folder. Removing it from a list never touches the file |
+| The side bar stays open on the page it leads to | The way back must not disappear with the click |
+| Icons for the four pages only: a house, a clock, a ticked box, two joined cards | They stand for a page and help the eye at the top of the list. Files have a name, so they need no icon |
+| Badges only for a count or a kind | Open tasks, number of boards, archived notes, "board" beside a board. Nothing is marked as new |
+| Archive is a folder of the vault | It stays readable in any app. Its notes leave the lists and the galaxy, but links, search and one box bring them back |
+| Tasks are read from the notes, never copied | One text, one truth. A task ticked by mistake stays in sight, struck through, until the page is left |
+| Previous versions kept without asking | Nobody makes a copy before a mistake. They live in the settings of the Mac, not in the vault, so they are neither synced nor counted as notes |
+| A version is shown by what would change | One chooses a moment for the sentence that was lost, not for its date. A board is compared by its cards, because its file says little to a reader |
+| The text set aside in a conflict is kept first, then the choice is made | If the copy fails, nothing is chosen, so nothing is lost |
+| Eight text sizes and eleven spaces, colours named by role | One change reaches the whole app. `tests/style.py` refuses a value outside the scales |
+| Own labels on controls, with the shortcut beside the name | The label of the system comes late, cannot show a shortcut and looks foreign here. A name that is cut off gets one too |
+| Panels as wide as the user wants, within limits | The page keeps at least 380 px. The edge also works with the arrow keys; a double click gives the usual width |
+| Lists draw only the rows on screen | Ten thousand notes must cost no more than fifty |
 | No assistant, no sync, no shared editing | The app has no service behind it. A button for one would be a promise it cannot keep |
 | Motion | Orbits turn slowly, like planets, inner ones faster. They rest when paused, when another app is in front, and under reduced motion |
 

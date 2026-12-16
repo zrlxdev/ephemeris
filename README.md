@@ -8,7 +8,7 @@ Notes and calendar in one sky, for macOS. Your notes are plain Markdown files in
 
 ## Download
 
-1. Get `Ephemeris-1.1.zip` from the [latest release](https://github.com/zrlxdev/ephemeris/releases/latest) and open it.
+1. Get `Ephemeris-1.2.zip` from the [latest release](https://github.com/zrlxdev/ephemeris/releases/latest) and open it.
 2. Move **Ephemeris** to your Applications folder and open it.
 3. macOS stops it the first time, because the app is not registered with Apple (that takes a paid developer account). Open **System Settings**, then **Privacy & Security**, scroll down to the message about Ephemeris, and click **Open Anyway**. You do this once.
 
@@ -22,6 +22,9 @@ Needs macOS 14 or later. Works on Apple and Intel processors (tested on Apple on
 - **Galaxy**: the whole vault, or only the notes around one note. Brighter stars have more links.
 - **Boards**: lay out your notes as cards, join them with arrows, group them. Saved as JSON Canvas, an open format.
 - **Library**: the same notes as a list, as cards, or in columns by status.
+- **Side bar**: home, today's note, tasks and boards, then favourites, recent files, your own sections and the archive, in the order you like.
+- **Tasks**: every open task of the vault on one page. Ticking one there ticks it in its note.
+- **Previous versions**: before a note or a board is written over, its text is kept. See what changed, and restore it.
 - **Calendar**: the calendars of your Mac (iCloud, Google, Outlook, Exchange), or any iCal address. Write a note about an event from the event itself.
 - **English and French**. It follows your Mac. To choose: Setup (⌘,), then Language.
 
@@ -33,8 +36,9 @@ Needs macOS 14 or later. Works on Apple and Intel processors (tested on Apple on
 - The app goes online in two cases only: to read the calendar addresses you add, and to show an image when a note points to one on the web (`https://`).
 - Settings and calendar addresses are in `~/Library/Application Support/Ephemeris`, outside your notes.
 - A deleted note goes to the Trash of macOS.
+- Earlier versions are kept in the same place: one every 5 minutes at most while you write, then one a day, for 90 days.
 
-There is no sync and no backup yet. Keep your notes folder in your usual backups.
+They are on the same Mac as your notes, so they do not replace a backup. There is no sync yet. Keep your notes folder in your usual backups.
 
 ## Build it yourself
 
