@@ -8,14 +8,17 @@ final class Vault {
     private var stream: FSEventStreamRef?
     private var onChange: (() -> Void)?
     private let fm = FileManager.default
+    /// Where the earlier texts of this vault are kept.
+    let versions: Versions
 
-    init(root: URL) throws {
+    init(root: URL, versions: Versions) throws {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isFolder), isFolder.boolValue else {
             throw Problem("The vault folder is missing: {0}", root.path)
         }
         self.root = root.standardizedFileURL
         realRoot = root.resolvingSymlinksInPath().path
+        self.versions = versions
     }
 
     deinit { stopWatching() }
@@ -42,20 +45,25 @@ final class Vault {
     }
 
     private func mtime(_ url: URL) -> Double {
-        let date = (try? fm.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
-        return ((date?.timeIntervalSince1970 ?? 0) * 1000).rounded()
+        // Asked straight from the system: a vault may hold ten thousand files.
+        var facts = stat()
+        guard stat(url.path, &facts) == 0 else { return 0 }
+        return (Double(facts.st_mtimespec.tv_sec) * 1000 + Double(facts.st_mtimespec.tv_nsec) / 1_000_000).rounded()
     }
 
-    /// Lists the vault. Content is returned only for notes and boards whose date differs from `known`.
+    /// Lists the folders of the vault, the notes and boards whose date differs from `known`, and those that are `gone`.
     func scan(known: [String: Double]) throws -> [String: Any] {
         var notes: [[String: Any]] = [], boards: [[String: Any]] = [], folders: [String] = [], assets: [String] = [], unreadable: [String] = []
+        var gone = known
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
         guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
             throw Problem("The vault folder cannot be read. Check its permissions in Finder.")
         }
         let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
         for case let item as URL in walker {
-            let full = item.standardizedFileURL.path
+            var full = item.path
+            // The same folder may have two names, such as /tmp and /private/tmp.
+            if !full.hasPrefix(prefix) { full = item.standardizedFileURL.path }
             guard full.hasPrefix(prefix) else { continue }
             let path = String(full.dropFirst(prefix.count))
             let info = try? item.resourceValues(forKeys: Set(keys))
@@ -63,14 +71,13 @@ final class Vault {
             guard info?.isRegularFile == true else { continue }
             guard let kind = Self.kind(path) else { assets.append(path); continue }
             let date = mtime(item)
-            var entry: [String: Any] = ["path": path, "mtime": date]
-            if known[path] != date {
-                guard let text = try? String(contentsOf: item, encoding: .utf8) else { unreadable.append(path); continue }
-                entry["content"] = text
-            }
+            if known[path] == date { gone[path] = nil; continue }
+            guard let text = try? String(contentsOf: item, encoding: .utf8) else { unreadable.append(path); continue }
+            gone[path] = nil
+            let entry: [String: Any] = ["path": path, "mtime": date, "content": text]
             if kind == ".md" { notes.append(entry) } else { boards.append(entry) }
         }
-        return ["notes": notes, "boards": boards, "folders": folders, "assets": assets, "unreadable": unreadable]
+        return ["notes": notes, "boards": boards, "gone": Array(gone.keys), "folders": folders, "assets": assets, "unreadable": unreadable]
     }
 
     func create(_ path: String, _ content: String) throws -> [String: Any] {
@@ -81,22 +88,29 @@ final class Vault {
         return ["mtime": mtime(target)]
     }
 
-    /// Writes only if the file is still the one the page last saw.
+    /// Writes only if the file is still the one the page last saw. Its present text is copied first.
     func write(_ path: String, _ content: String, expected: Double?) throws -> [String: Any] {
         let target = try noteURL(path)
+        var answer: [String: Any] = [:]
         if fm.fileExists(atPath: target.path) {
             let now = mtime(target)
             if let expected, abs(now - expected) >= 1 {
                 let disk = try String(contentsOf: target, encoding: .utf8)
                 if disk != content { return ["conflict": true, "content": disk, "mtime": now] }
             }
+            // Without a copy the new text is still written, because it exists nowhere else. The page tells.
+            do {
+                let present = try Data(contentsOf: target)
+                if present != Data(content.utf8) { try versions.beforeWriting(path, present, written: Date(timeIntervalSince1970: now / 1000)) }
+            } catch { answer["noCopy"] = error.localizedDescription }
         } else if expected != nil {
             return ["missing": true]
         } else {
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
         try Data(content.utf8).write(to: target, options: .atomic)
-        return ["mtime": mtime(target)]
+        answer["mtime"] = mtime(target)
+        return answer
     }
 
     func rename(_ from: String, _ to: String) throws -> [String: Any] {
@@ -105,12 +119,17 @@ final class Vault {
         guard caseOnly || !fm.fileExists(atPath: target.path) else { throw Problem("{0} already exists there.", target.lastPathComponent) }
         try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fm.moveItem(at: source, to: target)
+        versions.move(from, to)
         return ["mtime": mtime(target)]
     }
 
     func trash(_ path: String) throws {
         try fm.trashItem(at: try url(path), resultingItemURL: nil)
     }
+
+    func previous(_ path: String) throws -> [[String: Any]] { _ = try noteURL(path); return versions.list(path) }
+    func previous(_ path: String, _ id: String) throws -> String { _ = try noteURL(path); return try versions.read(path, id) }
+    func keep(_ path: String, _ content: String, reason: String) throws { _ = try noteURL(path); try versions.keep(path, Data(content.utf8), reason: reason) }
 
     func createFolder(_ path: String) throws {
         let target = try url(path)

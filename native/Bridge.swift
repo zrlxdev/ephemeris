@@ -31,15 +31,28 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func open(_ folder: URL, remember: Bool) throws {
-        let next = try Vault(root: folder)
+        let root = folder.standardizedFileURL
+        // Checked first, so that a folder that is not there leaves no trace in the settings.
+        let there = FileManager.default.fileExists(atPath: root.path), settings = there ? config.settings(of: root) : VaultSettings()
+        let next = try Vault(root: root, versions: Versions(folder: Versions.place(in: config.folder, vault: root.lastPathComponent, id: settings.id)))
         vault?.stopWatching()
         vault = next
         vaultProblem = nil
+        disk.async { next.versions.sweep() }
         next.watch { [weak self] in self?.send("vault") }
-        if remember { try config.update { $0.vaultPath = folder.path } }
+        if remember { try config.update { $0.vaultPath = root.path } }
     }
 
-    private var vaultInfo: Any { vault.map { ["name": $0.root.lastPathComponent, "path": ($0.root.path as NSString).abbreviatingWithTildeInPath] as [String: Any] } ?? NSNull() }
+    private func shown(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
+
+    private var vaultInfo: Any {
+        guard let root = vault?.root else { return NSNull() }
+        // The other vaults opened before, so that one can go from one to the other without the file panel.
+        let others = config.value.vaults.filter { $0.key != root.path && FileManager.default.fileExists(atPath: $0.key) }
+            .map { ["id": $0.value.id, "name": ($0.key as NSString).lastPathComponent, "path": shown($0.key)] }
+            .sorted { ($0["name"] ?? "").localizedStandardCompare($1["name"] ?? "") == .orderedAscending }
+        return ["name": root.lastPathComponent, "path": shown(root.path), "prefs": config.value.vaults[root.path]?.prefs ?? [:], "others": others] as [String: Any]
+    }
 
     private func feedInfo(_ f: Feed) -> [String: Any] {
         // The full address is a secret: the page only needs to show where it points.
@@ -93,6 +106,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             try open(url, remember: true)
             answer(.success(["vault": vaultInfo]))
 
+        case "vault.switch":
+            // Only a vault that was chosen in the file panel before.
+            let id = try text("id")
+            guard let path = config.value.vaults.first(where: { $0.value.id == id })?.key else { throw Problem("This vault is no longer there.") }
+            try open(URL(fileURLWithPath: path, isDirectory: true), remember: true)
+            answer(.success(["vault": vaultInfo]))
+
         case "vault.create":
             let panel = NSSavePanel()
             panel.nameFieldStringValue = say("My vault")
@@ -106,8 +126,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             answer(.success(["vault": vaultInfo, "created": true]))
 
         case "vault.scan":
-            let known = args["known"] as? [String: Double] ?? [:]
-            try onDisk { try $0.scan(known: known) }
+            // One text rather than ten thousand values: those would hold the window while they cross over.
+            let known = try text("known")
+            try onDisk { try $0.scan(known: JSONDecoder().decode([String: Double].self, from: Data(known.utf8))) }
         case "vault.reveal":
             guard let vault else { throw Problem("No vault is open.") }
             let path = args["path"] as? String ?? ""
@@ -129,6 +150,21 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "folder.create":
             let path = try text("path")
             try onDisk { try $0.createFolder(path); return true }
+
+        case "versions.list":
+            let path = try text("path")
+            try onDisk { try $0.previous(path) }
+        case "versions.read":
+            let path = try text("path"), id = try text("id")
+            try onDisk { try $0.previous(path, id) }
+        case "versions.keep":
+            let path = try text("path"), content = try text("content"), reason = try text("reason")
+            try onDisk { try $0.keep(path, content, reason: reason); return true }
+        case "versions.reveal":
+            guard let folder = vault?.versions.folder else { throw Problem("No vault is open.") }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
+            answer(.success(true))
 
         case "calendar.request":
             calendars.request { answer(.success($0)) }
@@ -177,6 +213,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             try config.update { $0.prefs[key] = value }
             answer(.success(true))
 
+        case "vault.prefs.set":
+            let key = try text("key"), value = try text("value")
+            guard let path = vault?.root.path else { throw Problem("No vault is open.") }
+            try config.update { $0.vaults[path, default: VaultSettings()].prefs[key] = value }
+            answer(.success(true))
+
         case "language.set":
             let choice = try text("language")
             guard ["auto", "en", "fr"].contains(choice) else { throw Problem("Unknown language.") }
@@ -207,6 +249,19 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             webView?.window?.makeKeyAndOrderFront(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 if let press { NSApp.sendEvent(press) }
+                answer(.success(NSApp.isActive))
+            }
+
+        case "dev.click":
+            // The mouse itself, through the window and its title bar, as when a person clicks. x and y are those of the page.
+            guard let web = webView, let window = web.window, let x = args["x"] as? Double, let y = args["y"] as? Double else { throw Problem("Missing value: {0}", "x, y") }
+            let spot = web.convert(NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y), to: nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let press = NSEvent.mouseEvent(with: kind, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) { NSApp.sendEvent(press) }
+                }
                 answer(.success(NSApp.isActive))
             }
         #endif

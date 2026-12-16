@@ -138,7 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             page(say("New Folder..."), "folder.new", "n", [.command, .shift]), page(say("New Event..."), "event.new", "e", [.command, .shift]), page(say("New Board..."), "board.new", "b", [.command, .shift]), line(),
             page(say("Open Vault..."), "vault.open", "o", [.command, .shift]), page(say("Create Vault..."), "vault.create"), page(say("Show Vault in Finder"), "vault.reveal"), line(),
             page(say("Rename Note..."), "note.rename", "r"), page(say("Move Note..."), "note.move", "m", [.command, .shift]),
-            page(say("Move Note to Trash"), "note.trash", "\u{8}"), line(),
+            page(say("Add to or Remove from Favourites"), "note.star", "d", [.command, .shift]), page(say("Previous Versions..."), "note.versions"),
+            page(say("Archive Note"), "note.archive"), page(say("Move Note to Trash"), "note.trash", "\u{8}"), line(),
             system(say("Close Window"), #selector(NSWindow.performClose(_:)), "w"),
         ])
         _ = menu(say("Edit"), [
