@@ -1,13 +1,14 @@
 // Run with: sh tests/run.sh   (uses the JavaScriptCore shell that ships with macOS)
 import { parseIcs, eventsIn } from '../web/js/ics.js';
-import { analyse, render, highlight, toggleTask, frontmatter, setProperty, prose, excerpt } from '../web/js/markdown.js';
+import { analyse, render, highlight, toggleTask, frontmatter, setProperty, prose, excerpt, openTasks, plain } from '../web/js/markdown.js';
 import { orbits, homeOf, rounds } from '../web/js/orbits.js';
 import { around } from '../web/js/graph.js';
 import { parseBoard, boardText, renameInBoard, bounds, fit, inside, freeSpot, touches, sides, wire } from '../web/js/board.js';
 import { VaultIndex, fuzzy, cleanName } from '../web/js/vault-index.js';
 import { count, current, keys, known, missing, setKeys, setLanguage, t } from '../web/js/words.js';
 import { FR } from '../web/js/fr.js';
-import { place, isDated } from '../web/js/places.js';
+import { place, isDated, archiveIn } from '../web/js/places.js';
+import { changes, folded } from '../web/js/diff.js';
 import { starter } from '../web/js/starter.js';
 
 let passed = 0, failed = 0;
@@ -200,6 +201,30 @@ for (const [code, unwritten] of [['en', 1], ['fr', 1]]) {
   const v = new VaultIndex(); for (const [p, c] of Object.entries(starter(code))) v.set(p, c, 1);
   eq(`first notes (${code})`, [v.notes.size, new Set([...v.notes.keys()].flatMap(p => v.unresolved(p))).size, homeOf(v.graph().nodes) === Object.keys(starter(code))[0]], [4, unwritten, true]);
 }
+
+// Previous versions: what differs between two texts
+const signs = rows => rows.map(r => (r.skipped ? `~${r.skipped}` : r.sign + r.text)).join('|');
+eq('same text', signs(changes('a\nb', 'a\nb')), ' a| b');
+eq('a line changed', signs(changes('a\nb\nc', 'a\nB\nc')), ' a|-b|+B| c');
+eq('lines added and removed', signs(changes('a\nb\nc\nd', 'b\nx\nc\nd\ne')), '-a| b|+x| c| d|+e');
+eq('from nothing', signs(changes('', 'a\nb')), '-|+a|+b');
+eq('long unchanged parts are folded', signs(folded(changes('1\n2\n3\n4\n5\n6\n7\n8\n9', '1\n2\n3\n4\n5\n6\n7\n8\nnine'))), '~6| 7| 8|-9|+nine');
+eq('short unchanged parts are not', signs(folded(changes('1\n2\n3\n4', '1\n2\n3\nfour'))), ' 1| 2| 3|-4|+four');
+{ const many = n => Array.from({ length: 3000 }, (_, i) => `${n} ${i}`).join('\n'), rows = changes(many('a'), many('b')), from = Date.now(); changes(many('a'), many('b')); eq('two long texts without a common line', [rows.length, Date.now() - from < 500], [6000, true]); }
+
+// Open tasks: the same lines as the ones that are counted
+const chores = { content: '---\na: 1\n---\n- [ ] Call **Sam** about [[Budget|costs]]\n- [x] done\n```\n- [ ] not a task\n```\n  2. [ ] nested `code`\n- [ ]\n' };
+chores.meta = analyse(chores.content);
+eq('open tasks', openTasks(chores), [{ line: 3, text: 'Call Sam about costs' }, { line: 8, text: 'nested code' }]);
+eq('as many as counted', chores.meta.todo, 2);
+eq('a line without its signs', plain('a *small* **pond**, ![[plan.png]], [site](https://a.b) and 2 * 3 * 4'), 'a small pond, plan.png, site and 2 * 3 * 4');
+
+// The archive keeps the name it has, whatever the language
+eq('archive folder', [archiveIn([]), archiveIn(['Archives', 'Work']), archiveIn(['Work/Archive'])], ['Archive', 'Archives', 'Archive']);
+
+// The graph is only made again when links, dates or files change
+{ const v = new VaultIndex(); v.set('A.md', 'See [[B]]', 1); v.set('B.md', 'x', 1); const g = v.graph(), shape = v.shape; v.set('A.md', 'See [[B]] again', 2);
+  eq('a word does not redraw the graph', [v.graph() === g, v.shape === shape], [true, true]); v.set('A.md', 'See [[C]]', 3); eq('a link does', [v.graph() === g, v.shape === shape, v.graph().nodes.length], [false, true, 3]); v.set('D.md', '', 1); eq('a new file changes the shape', v.shape > shape, true); }
 
 print(`${passed} passed, ${failed} failed`);
 if (failed) quit(1);

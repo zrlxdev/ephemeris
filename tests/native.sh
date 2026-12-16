@@ -20,9 +20,22 @@ cat "$WORK/result.txt"; echo
 ls "$WORK/elsewhere" | grep -q . && echo "FAIL a file escaped the vault"
 stat -f '%Sp %N' "$WORK/config/config.json"
 
+find "$WORK/config/Versions" -name '*.md' | grep -q . || echo "FAIL the earlier texts are not in the settings folder"
+find "$V" -name '*-edit.md' | grep -q . && echo "FAIL an earlier text is inside the vault"
+
 # The same app in French, on a vault with a folder that cannot be written to.
 F="$WORK/vault-root/Coffre"; mkdir -p "$F/Verrou" "$WORK/config-fr"
 printf 'Contrat\n' > "$F/Verrou/Contrat.md"; chmod 555 "$F/Verrou"
-printf '{"feeds":[],"prefs":{"language":"fr"}}' > "$WORK/config-fr/config.json"
+# Settings as version 1.1 left them, and a second vault opened before.
+O="$WORK/vault-root/Autre"; mkdir -p "$O"; printf 'Seule ici.\n' > "$O/Seule.md"
+python3 - "$F" "$O" "$WORK/config-fr/config.json" <<'PY'
+import json, sys
+first, other, file = sys.argv[1:]
+json.dump({'vaultPath': first, 'feeds': [], 'prefs': {'language': 'fr', 'lastNote': 'Verrou/Contrat.md', 'boardCams': '{"a.canvas":{"x":1,"y":2,"k":0.5}}'},
+           'vaults': {other.removeprefix('/private'): {'id': 'AUTRE-COFFRE', 'prefs': {}}}}, open(file, 'w'))
+PY
+# Its earlier texts, kept when it had another name.
+mkdir -p "$WORK/config-fr/Versions/Ancien nom AUTRE-CO/Seule.md"
+printf 'Avant.\n' > "$WORK/config-fr/Versions/Ancien nom AUTRE-CO/Seule.md/$(date +%s)000-edit.md"
 EPHEMERIS_CONFIG_DIR="$WORK/config-fr" EPHEMERIS_VAULT="$F" EPHEMERIS_SCRIPT="$PWD/dev/native-french-test.js" EPHEMERIS_OUT="$WORK/french" build/dev/Ephemeris.app/Contents/MacOS/Ephemeris
 cat "$WORK/french.txt"; echo
