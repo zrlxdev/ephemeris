@@ -12,11 +12,11 @@
 <div id="start" class="start" hidden></div>
 <div id="app" class="app" hidden>
   <header class="bar">
-    <button class="icon" id="toggle-files" type="button" data-name="Files panel" aria-label="Files panel" title="Files panel" aria-expanded="true" aria-controls="files">
+    <button class="icon" id="toggle-files" type="button" data-name="Files panel" aria-label="Files panel" data-tip="Files panel" aria-expanded="true" aria-controls="files">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 4h15v12h-15zM7.5 4v12"/></svg>
     </button>
-    <button class="icon" id="go-back" type="button" aria-label="Back" title="Back (⌘[)" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg></button>
-    <button class="icon" id="go-forward" type="button" aria-label="Forward" title="Forward (⌘])" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg></button>
+    <button class="icon" id="go-back" type="button" aria-label="Back" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg></button>
+    <button class="icon" id="go-forward" type="button" aria-label="Forward" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg></button>
     <button class="view-menu" id="view-menu" type="button" aria-haspopup="menu"></button>
     <nav class="views" data-name="Views" aria-label="Views">
       <button type="button" data-view="map" data-t="Galaxy">Galaxy</button>
@@ -27,14 +27,14 @@
     </nav>
     <button class="quiet" id="find" type="button"><span data-t="Find">Find</span> <kbd>⌘K</kbd></button>
     <button class="quiet" id="new-note" type="button" data-t="New note">New note</button>
-    <button class="icon" id="toggle-side" type="button" data-name="Details panel" aria-label="Details panel" title="Details panel" aria-expanded="true" aria-controls="side">
+    <button class="icon" id="toggle-side" type="button" data-name="Details panel" aria-label="Details panel" data-tip="Details panel" aria-expanded="true" aria-controls="side">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 4h15v12h-15zM12.5 4v12"/></svg>
     </button>
   </header>
   <div class="deck">
     <aside id="files" class="files" data-name="Files" aria-label="Files">
-      <div class="files-head"><h2 id="vault-name"></h2><button class="icon" id="vault-menu" type="button" data-name="Vault actions" aria-label="Vault actions" title="Vault actions" aria-haspopup="menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h.01M10 10h.01M16 10h.01" class="dots"/></svg></button></div>
-      <nav id="tree" class="tree" data-name="Notes in this vault" aria-label="Notes in this vault"></nav>
+      <div class="files-head"><h2 id="vault-name"></h2><button class="icon" id="vault-menu" type="button" data-name="Vault actions" aria-label="Vault actions" data-tip="Vault actions" aria-haspopup="menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h.01M10 10h.01M16 10h.01" class="dots"/></svg></button></div>
+      <nav data-name="Side bar" aria-label="Side bar"><div id="tree" class="tree" data-name="Notes in this vault" aria-label="Notes in this vault"></div></nav>
       <button id="link-calendars" class="calendars-state" type="button"></button>
     </aside>
     <main id="main" tabindex="-1">
