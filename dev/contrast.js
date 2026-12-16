@@ -59,10 +59,15 @@ export async function run() {
   app.openBoard(null); await wait(200); scan('boards, list'); app.openBoard('Boards/Garden ideas.canvas'); await wait(500); scan('board');
   for (const [id, what] of [['n1', 'note'], ['t1', 'written card'], ['x1', 'missing note']]) { app.boards.pick([id]); await wait(120); scan(`board, ${what} chosen`); }
   app.boards.pick([]); app.boards.zoom(0.3 / app.boards.cam.k); await wait(300); scan('board from afar');
-  for (const mode of ['list', 'cards', 'status']) { app.openLibrary(); document.querySelector(`[data-mode=${mode}]`).click(); await wait(200); scan(`library, ${mode}`); }
-  app.library.only({ text: 'zzqq' }); app.library.render(); await wait(60); scan('library, nothing found'); app.library.only({}); app.library.render();
+  for (const mode of ['list', 'cards', 'status', 'tasks']) { app.openLibrary(); document.querySelector(`[data-mode=${mode}]`).click(); await wait(200); scan(`library, ${mode}`); }
+  app.library.only({ text: 'zzqq' }); app.library.render(); await wait(60); scan('tasks, nothing found'); app.library.notes(); app.library.render(); await wait(60); scan('library, nothing found'); app.library.only({}); app.library.render();
   app.run('view.calendar'); await wait(200);
   for (const b of document.querySelectorAll('#view-calendar button')) if (/^(month|mois)$/i.test(b.textContent.trim())) { b.click(); await wait(300); scan('month'); break; }
+  // A favourite, a moment in the previous versions, the menus and a label.
+  const garden = 'Projects/Garden redesign.md'; app.openNote(garden); app.panels.set('files', true); app.run('note.star'); await wait(120); scan('side bar with a favourite');
+  for (const s of ['#tree [data-section=files]', `#tree [data-in=files][data-path="${garden}"]`]) { document.querySelector(s)?.closest('.row').querySelector('.row-more').click(); await wait(60); scan('menu'); document.querySelector('.menu')?.remove(); }
+  await app.ask('versions.keep', { path: garden, content: `${app.index.notes.get(garden).content.replace('Order', 'Buy')}`, reason: 'edit' }); app.run('note.versions'); await wait(400); scan('previous versions'); document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  document.querySelector('#toggle-files').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); await wait(600); scan('label');
   for (const id of ['find', 'shortcuts', 'calendars', 'event.new', 'note.new', 'note.rename', 'note.board', 'note.status']) { app.run(id); await wait(300); scan(`dialog ${id}`); document.querySelectorAll('dialog[open]').forEach(d => d.close()); await wait(80); }
   return { texts: count, lowest: low, failures: Object.fromEntries(bad) };
 }

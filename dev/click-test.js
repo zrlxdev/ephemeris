@@ -27,8 +27,8 @@ export async function run() {
   });
   await step('tree', async () => {
     await click(byText('#tree .file', 'Garden redesign')); check('open note from tree', $('input.title').value === 'Garden redesign');
-    await click(byText('#tree .folder', 'Projects')); check('close folder', !byText('#tree .file', 'Budget'));
-    await click(byText('#tree .folder', 'Projects')); check('open folder', !!byText('#tree .file', 'Budget'));
+    await click(byText('#tree .folder', 'Projects')); check('close folder', !byText('#tree [data-in=files].file', 'Budget'));
+    await click(byText('#tree .folder', 'Projects')); check('open folder', !!byText('#tree [data-in=files].file', 'Budget'));
   });
   await step('reader', async () => {
     app.setMode('read'); const box = all('.reader input[type=checkbox]')[1]; await click(box, 700);
@@ -52,7 +52,7 @@ export async function run() {
     check('rename updates links', files.get('Projects/Garden redesign.md').content.includes('[[Plants]]'));
   });
   await step('note menu', async () => {
-    await click($('.note-tools .icon')); check('note menu opens', all('.menu [role=menuitem]').length === 8, all('.menu [role=menuitem]').length);
+    await click($('.note-tools .icon')); check('note menu opens', all('.menu [role=menuitem]').length === 12, all('.menu [role=menuitem]').length);
     $('.menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); check('menu closes with Escape', !$('.menu'));
     await click($('.note-tools .icon')); await click(byText('.menu button', 'Move to a folder')); fill($('select', dlg()), 'Guide'); await click($('button.primary', dlg()), 200);
     check('move note', files.has('Guide/Plants.md') && !dlg());
@@ -102,7 +102,7 @@ export async function run() {
     app.run('view.calendar'); await wait(120); check('week shows events', all('.chip').length > 8); const t0 = $('.day-head').getAttribute('aria-label');
     await click(all('.cal-tools .icon')[1], 100); check('next week', $('.day-head').getAttribute('aria-label') !== t0); await click(byText('.cal-tools button', 'Today'), 100); check('today', $('.day-head').getAttribute('aria-label') === t0);
     await click(byText('.cal-tools button', 'Month'), 100); check('month', !!$('.month') && all('.cell').length === 42); await click($('.more'), 120); check('more opens the week', !!$('.week'));
-    app.pickDay(new Date()); await wait(100);
+    app.days.pick(new Date()); await wait(100);
     await click(byText('.chip', 'Design review')); check('event dialog', dlg().textContent.includes('Room 4') && !dlg().querySelector('script') && dlg().textContent.includes('1. Map'));
     await click(byText('dialog button', 'Open example.com')); check('event link', window.opened.at(-1) === 'https://example.com/call');
     await click(byText('dialog button', 'Write a note'), 250); const p = [...files.keys()].find(k => k.endsWith('Design review.md')); check('event note', !!p && files.get(p).content.includes('event: "a@'));
@@ -131,7 +131,7 @@ export async function run() {
     fill($('#map-sky'), 'silver'); check('silver sky', map.sky.tint === 0); fill($('#map-sky'), 'color'); check('colour sky', map.sky.tint === 1);
     const every = all('.map-tools input[type=checkbox]')[3]; await click(every); check('every link', map.options.links); await click(every);
     const spots = new Set(map.nodes.map(x => `${Math.round(x.x)},${Math.round(x.z)}`)); check('no two notes share a place', spots.size === map.nodes.length, spots.size);
-    const recent = $('.hud [aria-label="Recent edits"] button'), wants = recent.title; await click(recent, 100); check('recent edit opens', $('input.title').value === wants && !$('#view-notes').hidden); app.run('view.map'); await wait(150);
+    const recent = $('.hud [aria-label="Recent edits"] button'), wants = recent.dataset.tip; await click(recent, 100); check('recent edit opens', $('input.title').value === wants && !$('#view-notes').hidden); app.run('view.map'); await wait(150);
     if (todayEvent()) { await click(todayEvent(), 80); check('event opens from the column', !!dlg()); dlg().close(); }
     check('next event over the sky', $('.sky-next').hidden || $('.sky-next').textContent.length > 4); await click($('.stars button')); check('list selects', !$('.star-card').hidden); await click(byText('.star-card button', 'Open'), 100); check('card opens note', !$('#view-notes').hidden);
   });

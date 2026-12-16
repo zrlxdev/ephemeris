@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s), all = s => [...document.querySelectorA
 const call = (action, args = {}) => window.webkit.messageHandlers.ephemeris.postMessage({ action, args });
 const check = (name, ok, got = '') => out.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` [${JSON.stringify(got)}]`}`);
 const refuses = async (name, action, args, words) => { try { const r = await call(action, args); check(name, false, r); } catch (e) { check(name, String(e.message ?? e).includes(words), String(e.message ?? e)); } };
-const file = async path => (await call('vault.scan', { known: {} })).notes.find(n => n.path === path)?.content;
+const file = async path => (await call('vault.scan', { known: '{}' })).notes.find(n => n.path === path)?.content;
 // A covered window draws no frames, so nothing here may wait for one without a limit.
 const frame = () => Promise.race([new Promise(requestAnimationFrame), wait(250)]);
 const body = async () => { try {
@@ -22,13 +22,27 @@ const body = async () => { try {
   check('typing reaches the disk', (await file('Work/Long.md')).startsWith('Typed. '));
   document.execCommand('undo'); await wait(900); check('undo', !(await file('Work/Long.md')).startsWith('Typed. '));
 
+  // The text before the first change was kept. The next copies wait: one at most in five minutes.
+  const copies = path => call('versions.list', { path }), long = await copies('Work/Long.md');
+  check('the earlier text is kept', long.length === 1 && long[0].reason === 'edit' && (await call('versions.read', { path: 'Work/Long.md', id: long[0].id })).startsWith('# Title'), long);
+  check('with the moment it was written', Math.abs(Date.now() - long[0]?.time) < 600000 && long[0]?.time < Date.now() - 900, long[0]);
+  const all1 = await call('vault.scan', { known: '{}' }), seen = Object.fromEntries([...all1.notes, ...all1.boards].map(n => [n.path, n.mtime])), quiet = await call('vault.scan', { known: JSON.stringify({ ...seen, 'Work/Left.md': 5 }) });
+  check('a second reading brings only what changed', quiet.notes.length === 0 && quiet.gone.join() === 'Work/Left.md' && quiet.folders.length === all1.folders.length, [quiet.notes.length, quiet.gone]);
+
   const title = $('input.title'); title.value = 'long'; title.dispatchEvent(new Event('change')); await wait(900);
   check('rename, letter case only', (await file('Work/long.md')) !== undefined && all('#tree .file').some(b => b.textContent === 'long'));
   title.value = 'Résumé long'; title.dispatchEvent(new Event('change')); await wait(1000);
+  check('its earlier text follows the new name', (await copies('Work/Résumé long.md')).length === 1 && (await copies('Work/Long.md')).length === 0, await copies('Work/Résumé long.md'));
   check('rename with accents updates links', (await file('Home.md')).includes('[[Résumé long]]'), (await file('Home.md')).slice(0, 80));
 
+  // The real mouse, through the window of macOS: on the bar at the top, beside the title bar, then in the side bar.
+  const press = async el => { const r = el.getBoundingClientRect(); await call('dev.click', { x: r.left + r.width / 2, y: r.top + r.height / 2 }); await wait(300); };
+  await press($('.views [data-view=calendar]')); check('a real click on the bar opens a page', !$('#view-calendar').hidden);
+  await press($('.views [data-view=notes]')); check('and another one comes back', !$('#view-notes').hidden);
+  await press($('#tree [data-go=tasks]')); check('a real click in the side bar', !$('#view-library').hidden && !!$('.lib-body')); window.app.library.notes(); window.ephemeris.receive('command', 'view.notes'); await wait(200);
+
   // Boards, on the real disk and with the real keyboard path.
-  const boards = async () => (await call('vault.scan', { known: {} })).boards, ids = () => JSON.parse(window.app.index.boards.get('Boards/Plan.canvas').content).nodes.length;
+  const boards = async () => (await call('vault.scan', { known: '{}' })).boards, ids = () => JSON.parse(window.app.index.boards.get('Boards/Plan.canvas').content).nodes.length;
   const made = await window.app.createBoard('Plan'); await wait(500); check('board file is created', (await boards()).some(b => b.path === 'Boards/Plan.canvas'), [made, (await boards()).map(b => b.path)]);
   const view = window.app.boards; view.addFile('Home.md'); await wait(900); const first = (await boards())[0].content; check('a note card reaches the disk', JSON.parse(first).nodes[0].file === 'Home.md', first.slice(0, 120));
   view.addFile('dot.png'); await wait(900); const shown = $('.card.of-image img'); await shown?.decode().catch(() => {}); check('a picture of the vault is shown on a card', shown?.naturalWidth === 2);
@@ -48,6 +62,18 @@ const body = async () => { try {
   await refuses('no overwrite', 'note.create', { path: 'Home.md', content: 'x' }, 'already exists');
   await refuses('file links', 'open.url', { url: 'file:///etc/passwd' }, 'cannot be opened');
   await refuses('unknown action', 'shell', {}, 'Unknown action');
+  await refuses('no version of a file outside', 'versions.read', { path: '../config.json', id: '1-edit' }, 'must end in');
+  await refuses('nor through its folder', 'versions.read', { path: '../x.md', id: '1-edit' }, 'cannot be used');
+  await refuses('no version that is not there', 'versions.read', { path: 'Home.md', id: '1-edit' }, 'no longer there');
+  await refuses('only known reasons', 'versions.keep', { path: 'Home.md', content: 'x', reason: '../x' }, 'reason');
+  const keptHome = await file('Home.md'); await call('versions.keep', { path: 'Home.md', content: '# Earlier\n\nBefore the move.\n', reason: 'edit' }); window.app.openNote('Home.md'); await wait(200);
+  window.ephemeris.receive('command', 'note.versions'); await wait(500); check('the window lists them', all('.version-list button').length >= 1 && !!$('.version-view ins'), $('dialog[open]')?.textContent.slice(0, 120));
+  $('.versions .primary').click(); await wait(900); check('an earlier version comes back on the disk', (await file('Home.md')) === '# Earlier\n\nBefore the move.\n', (await file('Home.md')).slice(0, 60));
+  const undone = (await copies('Home.md'))[0]; check('and the text it replaced is kept', undone?.reason === 'restore' && (await call('versions.read', { path: 'Home.md', id: undone.id })) === keptHome, undone);
+  window.app.edit('Home.md', keptHome); await window.app.write('Home.md'); await wait(300);
+  await window.app.archive('Guide/Plan 0.md'); await wait(700); check('a note goes to the archive', (await file('Archive/Guide/Plan 0.md')) !== undefined && (await file('Guide/Plan 0.md')) === undefined);
+  await window.app.archive('Archive/Guide/Plan 0.md'); await wait(700); check('and comes back', (await file('Guide/Plan 0.md')) !== undefined);
+  window.app.sidebar.star('Home.md'); await wait(300); const own = (await call('boot')).vault.prefs; check('favourites are kept in the settings of the vault', JSON.parse(own.sidebar).sections.find(s => s.id === 'fav').items[0] === 'Home.md', own.sidebar);
   const r = await call('note.write', { path: 'Home.md', content: 'overwrite', expected: 1 }); check('conflict found', r.conflict === true && (await file('Home.md')) !== 'overwrite');
   const img = new Image(); img.src = 'ephemeris://vault/dot.png'; await img.decode().catch(() => {}); check('vault image', img.naturalWidth === 2, img.naturalWidth);
   const bad = await fetch('ephemeris://app/../Info.plist').then(x => x.status).catch(() => 'blocked'); check('no file outside the interface', bad !== 200, bad);

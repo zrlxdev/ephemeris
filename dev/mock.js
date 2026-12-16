@@ -28,18 +28,28 @@ const mac = [{ id: 'm1', name: 'Work', account: 'iCloud', color: '#1badf8', writ
 const ev = (uid, title, start, end, calendar, more = {}) => ({ uid, title, start, end, calendar, allDay: false, location: '', notes: '', url: '', recurring: false, ...more });
 const events = [ev('a', 'Design review', at(0, 9), at(0, 10, 30), 'm1', { location: 'Room 4', notes: 'Agenda:<br>1. Map<br>2. Dial <script>alert(1)</script> https://example.com/call' }), ev('b', 'Lunch with Sam', at(0, 12, 30), at(0, 13, 45), 'm2'), ev('c', 'Planning', at(0, 13), at(0, 15), 'm1'), ev('d', 'Call with the print shop', at(0, 17), at(0, 17, 30), 'm1'), ev('e', 'Swimming', at(1, 18), at(1, 19), 'm2'), ev('f', 'Market day', at(2, 0), at(3, 0), 'm3', { allDay: true }), ev('g', 'Focus time', at(-1, 14), at(-1, 17), 'm1'), ev('h', 'Night train', at(1, 22), at(2, 7), 'm2')];
 const ics = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `BEGIN:VCALENDAR\nX-WR-CALNAME:Team calendar\nBEGIN:VEVENT\nUID:t1\nSUMMARY:Daily check-in\nDTSTART;TZID=Europe/Paris:${d.getFullYear()}${p(d.getMonth() + 1)}01T083000\nDURATION:PT30M\nRRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR\nEND:VEVENT\nEND:VCALENDAR`; };
+// Copies kept before a file is written over, latest first.
+const copies = new Map(), copied = new Map(), own = {};
+const keep = (path, content, reason) => { const list = copies.get(path) || []; if (list[0]?.content !== content) copies.set(path, [{ id: `c${++clock}`, reason, time: Date.now(), content }, ...list]); };
+const vault = () => ({ name: 'My vault', path: '~/My vault', prefs: { ...own }, others: [{ id: 'v2', name: 'Work', path: '~/Work' }] });
 const fail = m => { throw new Error(m); };
 const actions = {
-  boot: () => ({ vault: open ? { name: 'My vault', path: '~/My vault' } : null, vaultProblem: null, firstDay: 1, hour12: params.has('h12'), region: 'FR', language: language(), access, feeds: feeds.map(({ url, ...f }) => f), prefs }),
-  'vault.open': () => { open = true; return { vault: { name: 'Existing', path: '~/Existing' } }; },
-  'vault.create': () => { open = true; files.clear(); folders.clear(); return { vault: { name: 'My vault', path: '~/My vault' }, created: true }; },
-  'vault.scan': ({ known }) => { if (window.mock.broken) fail('The vault folder cannot be read. Check its permissions in Finder.'); const list = [...files].map(([path, f]) => (known[path] === f.mtime ? { path, mtime: f.mtime } : { path, ...f })), board = f => f.path.endsWith('.canvas'); return { notes: list.filter(f => !board(f)), boards: list.filter(board), folders: [...folders], assets: ['Pictures/plan.png', 'Papers/quote.pdf'], unreadable: [] }; },
+  boot: () => ({ vault: open ? vault() : null, vaultProblem: null, firstDay: 1, hour12: params.has('h12'), region: 'FR', language: language(), access, feeds: feeds.map(({ url, ...f }) => f), prefs }),
+  'vault.open': () => { open = true; return { vault: { ...vault(), name: 'Existing', path: '~/Existing' } }; },
+  'vault.switch': ({ id }) => (id === 'v2' ? { vault: { ...vault(), name: 'Work', path: '~/Work', others: [{ id: 'v1', name: 'My vault', path: '~/My vault' }] } } : fail('This vault is no longer there.')),
+  'vault.prefs.set': ({ key, value }) => { own[key] = value; return true; },
+  'vault.create': () => { open = true; files.clear(); folders.clear(); return { vault: vault(), created: true }; },
+  'vault.scan': ({ known: text }) => { const known = JSON.parse(text); if (window.mock.broken) fail('The vault folder cannot be read. Check its permissions in Finder.'); const list = [...files].filter(([path, f]) => known[path] !== f.mtime).map(([path, f]) => ({ path, ...f })), board = f => f.path.endsWith('.canvas'); return { notes: list.filter(f => !board(f)), boards: list.filter(board), gone: Object.keys(known).filter(p => !files.has(p)), folders: [...folders], assets: ['Pictures/plan.png', 'Papers/quote.pdf'], unreadable: [] }; },
   'vault.reveal': () => true,
   'note.create': ({ path, content }) => { if (files.has(path)) fail('A note with this name already exists here.'); put(path, content); return { mtime: clock }; },
-  'note.write': ({ path, content, expected }) => { if (window.mock.full) fail('The disk is full.'); const f = files.get(path); if (!f && expected !== undefined) return { missing: true }; if (f && expected !== undefined && f.mtime !== expected && f.content !== content) return { conflict: true, ...f }; put(path, content); return { mtime: clock }; },
-  'file.rename': ({ from, to }) => { if (files.has(to)) fail('This name is already used there.'); const f = files.get(from); files.delete(from); put(to, f.content); return { mtime: clock }; },
+  'note.write': ({ path, content, expected }) => { if (window.mock.full) fail('The disk is full.'); const f = files.get(path); if (!f && expected !== undefined) return { missing: true }; if (f && expected !== undefined && f.mtime !== expected && f.content !== content) return { conflict: true, ...f }; if (f && f.content !== content && !(Date.now() - (copied.get(path) || 0) < 300000)) { keep(path, f.content, 'edit'); copied.set(path, Date.now()); } put(path, content); return { mtime: clock, ...(window.mock.noCopy && { noCopy: 'The disk is full.' }) }; },
+  'file.rename': ({ from, to }) => { if (files.has(to)) fail('This name is already used there.'); const f = files.get(from); files.delete(from); put(to, f.content); if (copies.has(from)) { copies.set(to, copies.get(from)); copies.delete(from); } return { mtime: clock }; },
   'file.trash': ({ path }) => { for (const p of [...files.keys()]) if (p === path || p.startsWith(`${path}/`)) files.delete(p); for (const f of [...folders]) if (f === path || f.startsWith(`${path}/`)) folders.delete(f); return true; },
   'folder.create': ({ path }) => { folders.add(path); return true; },
+  'versions.list': ({ path }) => (copies.get(path) || []).map(({ id, reason, time }) => ({ id, reason, time })),
+  'versions.read': ({ path, id }) => (copies.get(path) || []).find(c => c.id === id)?.content ?? fail('This version is no longer there.'),
+  'versions.keep': ({ path, content, reason }) => { if (window.mock.full) fail('The disk is full.'); keep(path, content, reason); return true; },
+  'versions.reveal': () => true,
   'calendar.request': () => (access = params.get('deny') !== null ? 'denied' : 'granted'),
   'calendar.access': () => access,
   'calendar.list': () => mac,
@@ -55,4 +65,4 @@ const actions = {
 };
 export const call = (action, args) => (actions[action] ? actions[action](args) : fail(`Unknown action: ${action}`));
 // `full` makes every write fail, as a full disk does.
-window.mock = { files, put, events, broken: params.has('broken'), full: false };
+window.mock = { files, put, events, copies, own, broken: params.has('broken'), full: false };
