@@ -113,6 +113,9 @@ kbd { font: 500 var(--t-fine) var(--text); color: var(--dim); }
 .menu button:is(:hover, :focus):not(:disabled) { background: var(--line); outline: none; box-shadow: inset 0 0 0 1px var(--edge); }
 .menu kbd { flex: none; }
 .menu-line { height: 1px; margin: 4px 12px; background: var(--edge); }
+/* One choice of several: a tick before the present one. */
+.menu [role=menuitemradio] span { position: relative; padding-left: 20px; }
+.menu [aria-checked=true] span::before { content: ""; position: absolute; left: 4px; top: 4px; width: 9px; height: 5px; border-left: 2px solid var(--aqua); border-bottom: 2px solid var(--aqua); transform: rotate(-45deg); }
 .suggest { width: 280px; }
 .suggest li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 2px; cursor: pointer; }
 .suggest li[aria-selected=true] { background: var(--line); box-shadow: inset 0 0 0 1px var(--edge); }
@@ -122,6 +125,9 @@ kbd { font: 500 var(--t-fine) var(--text); color: var(--dim); }
 .tip kbd { align-self: center; }
 .toast { position: fixed; z-index: 30; left: 50%; bottom: 24px; max-width: min(520px, calc(100vw - 32px)); padding: 8px 16px; transform: translateX(-50%); background: var(--ink); color: var(--void); border-radius: 3px; font-weight: 600; visibility: hidden; opacity: 0; transition: opacity var(--quick); }
 .toast.on { visibility: visible; opacity: 1; }
+.toast:has(button) { display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.toast button.mini { border-color: var(--void); color: var(--void); background: none; }
+.toast button.mini:hover { background: var(--soft); }
 .toast.bad { background: var(--alert); }
 dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 0 0 12px; color: inherit; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; box-shadow: var(--lift); overflow: auto; }
 dialog.wide { width: min(620px, calc(100vw - 24px)); }
@@ -315,8 +321,22 @@ main { flex: 1; min-height: 0; background: var(--hull); }
 .mentions li { display: flex; align-items: center; gap: 6px; }
 .mentions li > :first-child { flex: 1; min-width: 0; }
 .mentions button.mini { width: auto; margin: 0; padding: 2px 8px; border-color: var(--edge); }
+.unlinks { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.unlinks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.unlinks span { min-width: 0; }
+.unlinks strong { display: block; overflow-wrap: anywhere; }
+.unlinks small { color: var(--dim); font-size: var(--t-fine); }
 .map-tools .field { margin-bottom: 8px; }
 .filter-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin-bottom: 8px; }
+.map-tools .filter-foot:has(> button:only-child) { justify-content: flex-end; }
+/* A slider: its name and value on one line, the slider under them. */
+.field.slide { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.field.slide input { grid-column: 1 / -1; }
+.field.slide output { color: var(--dim); font-size: var(--t-small); font-variant-numeric: tabular-nums; }
+input[type=range] { -webkit-appearance: none; appearance: none; min-height: 28px; padding: 0; background: none; border: 0; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--line); border: 1px solid var(--edge); border-radius: 2px; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 16px; height: 16px; margin-top: -6px; background: var(--aqua); border: 2px solid var(--hull); border-radius: 50%; }
+input[type=range]:hover::-webkit-slider-thumb { background: var(--bright); }
 .filter-state { color: var(--dim); font-size: var(--t-small); }
 .legend li { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .star { position: relative; flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--ink); }
@@ -450,10 +470,19 @@ th { font-weight: 600; border-color: var(--edge); }
 .star-card strong { display: block; font: 700 var(--t-head)/1.2 var(--plate); overflow-wrap: anywhere; }
 .star-card p { color: var(--dim); font-size: var(--t-small); }
 .star-card button { flex: none; }
+.star-card .card-text { color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; max-width: 60%; }
 /* What the galaxy shows: the whole vault, or the surroundings of one note. */
 .scope { position: absolute; top: 56px; left: 50%; z-index: 2; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); }
 .scope > * { background: var(--panel); }
+.scope .layout-pick { display: inline-flex; align-items: center; gap: 6px; }
+.layout-pick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+/* What a pointed star holds. It follows the pointer and never takes a click. */
+.star-peek { position: absolute; z-index: 3; display: grid; gap: 2px; width: max-content; max-width: min(300px, calc(100% - 16px)); padding: 12px; background: var(--panel); border: 1px solid var(--edge); border-radius: 3px; box-shadow: var(--float); pointer-events: none; }
+.star-peek strong { font: 700 var(--t-base)/1.25 var(--plate); overflow-wrap: anywhere; }
+.star-peek small { color: var(--dim); font-size: var(--t-fine); }
+.star-peek .peek-tags { color: var(--aqua); }
+.star-peek p { margin-top: 4px; color: var(--soft); font-size: var(--t-small); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .scope button { white-space: nowrap; }
 .scope > .scope-say { flex-basis: 100%; background: none; text-align: center; }
 .scope-say span { display: inline-block; padding: 6px 12px; background: var(--panel); border-radius: 3px; }
