@@ -2,7 +2,9 @@
 // `note` commands need an open note, `file` ones an open note or board.
 import { $, h, dialog } from './ui.js';
 import { setupDialog } from './setup.js';
-import { boardDialog, moveDialog, newBoard, newFolder, objectDialog, renameDialog, sectionDialog, statusDialog, typeDialog } from './file-dialogs.js';
+import { boardDialog, linkDialog, moveDialog, newBoard, newFolder, objectDialog, renameDialog, sectionDialog, statusDialog, typeDialog, unlinkDialog } from './file-dialogs.js';
+import { LAYOUTS } from './layouts.js';
+import { layoutName } from './galaxy-view.js';
 import { versionsDialog } from './versions.js';
 import { current, keys, t } from './words.js';
 
@@ -26,6 +28,11 @@ export function commandsOf(app) {
     { id: 'note.around', label: t('Explore around this note'), key: '⇧⌘G', note: true, run: () => app.explore(app.state.current) },
     { id: 'galaxy.info', label: t('Show or hide galaxy info'), key: 'H', run: galaxy(map => map.keep({ info: !map.settings.info })) },
     { id: 'galaxy.motion', label: t('Pause or resume the orbits'), key: t('Space'), run: galaxy(map => map.keep({ paused: !map.settings.paused })) },
+    { id: 'galaxy.layout', label: t('Next galaxy layout'), key: 'L', run: galaxy(map => map.nextLayout()) },
+    ...LAYOUTS.map(id => ({ id: `galaxy.${id}`, label: t`Galaxy layout: ${layoutName(id)}`, run: galaxy(map => map.keep({ layout: id })) })),
+    { id: 'galaxy.settings', label: t('Galaxy settings'), run: galaxy(map => map.settingsPanel()) },
+    { id: 'note.link', label: t('Link this note to another note...'), note: true, run: note(linkDialog) },
+    { id: 'note.unlink', label: t('Remove a link of this note...'), note: true, run: note(unlinkDialog) },
     { id: 'note.mode', label: t('Switch between read and write'), key: '⌘E', run: () => app.setMode(app.state.mode === 'read' ? 'write' : 'read', true) },
     { id: 'note.star', label: t('Add to or remove from favourites'), key: '⇧⌘D', file: true, run: () => app.sidebar.star(app.subject) },
     { id: 'section.new', label: t('New section in the side bar'), run: () => sectionDialog(app) },

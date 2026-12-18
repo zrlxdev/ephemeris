@@ -179,18 +179,17 @@ export class VaultIndex {
 
   // Shared by the galaxy and the details panel, and kept until a note changes.
   graph() { return (this.#graph ??= this.#links()); }
+  // The star a link leads to: a note, `?name` for a note not written yet, or null for a picture or another file.
+  star(target) { return this.resolve(target) || (this.resolveAsset(target) ? null : `?${norm(target)}`); }
 
   #links() {
     const nodes = new Map(), edges = new Map();
     for (const n of this.notes.values()) nodes.set(n.path, { id: n.path, name: n.name, written: true, dated: !!n.meta.data.date || /^\d{4}-\d{2}-\d{2}/.test(n.name), links: 0 });
     for (const n of this.notes.values()) {
       for (const l of n.meta.links) {
-        let to = this.resolve(l.target);
-        if (!to) {
-          if (this.resolveAsset(l.target)) continue;
-          to = `?${norm(l.target)}`;
-          if (!nodes.has(to)) nodes.set(to, { id: to, name: l.target, written: false, links: 0 });
-        }
+        const to = this.star(l.target);
+        if (!to) continue;
+        if (!nodes.has(to)) nodes.set(to, { id: to, name: l.target, written: false, links: 0 });
         if (to === n.path) continue;
         const key = n.path < to ? `${n.path}\n${to}` : `${to}\n${n.path}`;
         if (edges.has(key)) continue;

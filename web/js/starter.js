@@ -28,6 +28,8 @@ In the **galaxy**, every note is a star that turns around your home note: the on
 
 Drag to turn the galaxy, scroll to zoom, click a star to fly to it. Press **H** to hide the information and **Space** to stop the orbits. Press **⇧⌘G** in a note to see the galaxy from there: each orbit is one link further away.
 
+Press **L** to change the layout: orbits, forces, a circle or a tree. Point at a star to read the start of its note, and right-click it for what can be done. Hold **⌥** and drag from one star to another to link the two notes. In the forces layout, a star you drag stays where you leave it. The details panel, on the right, holds the size of the stars, the thickness of the links, how many names are shown, and the forces.
+
 ## Types and properties
 
 A note can be a project, a person, a resource, a concept, or a type of your own. Press **⌥⌘N** to write one, or choose the type at the top of the panel on the right. The fields below it are the properties of the note: a status, dates, people, anything you add.
@@ -116,6 +118,8 @@ Le panneau de droite dessine les notes autour de celle que vous lisez et liste c
 Dans la **galaxie**, chaque note est une étoile qui tourne autour de votre note d'accueil : celle qui s'appelle Accueil, Index ou Bienvenue au premier niveau du coffre. Chaque dossier a sa propre bande d'orbites, et des ceintures de poussière marquent les limites. Plus une note a de liens, plus elle est vive. Les étoiles creuses sont des notes que vous avez liées sans les avoir encore écrites.
 
 Faites glisser pour tourner la galaxie, défiler pour zoomer, cliquez sur une étoile pour voler vers elle. Appuyez sur **H** pour masquer les informations et sur **Espace** pour arrêter les orbites. Appuyez sur **⇧⌘G** dans une note pour voir la galaxie depuis cette note : chaque orbite est un lien plus loin.
+
+Appuyez sur **L** pour changer de disposition : orbites, forces, cercle ou arbre. Pointez une étoile pour lire le début de sa note, et faites un clic droit pour voir ce qu'on peut en faire. Maintenez **⌥** et glissez d'une étoile à une autre pour lier les deux notes. Dans la disposition par forces, une étoile que vous déplacez reste là où vous la laissez. Le panneau des détails, à droite, règle la taille des étoiles, l'épaisseur des liens, le nombre de noms affichés et les forces.
 
 ## Types et propriétés
 

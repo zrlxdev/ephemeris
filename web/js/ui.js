@@ -37,15 +37,17 @@ export const ICONS = {
 };
 
 let toastTimer;
-export function toast(message, kind = '') {
+// action: { label, run }, a button after the message, such as Undo.
+export function toast(message, kind = '', action = null) {
   const el = $('#toast');
   // A message must also be readable above an open dialog.
   const host = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body;
   if (el.parentNode !== host) host.append(el);
-  el.textContent = message;
+  const hide = () => { el.className = 'toast'; };
+  el.replaceChildren(h('span', { text: message }), ...(action ? [h('button', { type: 'button', class: 'mini', text: action.label, onclick: () => { hide(); action.run(); } })] : []));
   el.className = `toast on ${kind}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = 'toast'; }, kind === 'bad' ? 8000 : 3500);
+  toastTimer = setTimeout(hide, kind === 'bad' || action ? 8000 : 3500);
 }
 
 // The browser reports a closed dialog late. Removing it at once keeps stale copies off the page.
@@ -128,13 +130,15 @@ export function pinch(el, zoom) {
   el.addEventListener('gestureend', e => e.preventDefault());
 }
 
-// items: [{ label, run, keys, disabled }], '-' for a line between two groups. Empty ones are left out.
+// items: [{ label, run, keys, disabled, checked }], '-' for a line between two groups. Empty ones are left out.
+// An item with `checked` is one choice of several, marked when it is the present one.
 let closeMenu = null;
 export function menu(anchor, items) {
   closeMenu?.();
   const back = document.activeElement, rows = items.filter(Boolean).filter((x, i, all) => x !== '-' || (i > 0 && i < all.length - 1 && all[i - 1] !== '-'));
   const el = h('div', { class: 'menu', role: 'menu' }, rows.map(i => (i === '-' ? h('div', { class: 'menu-line', role: 'separator' })
-    : h('button', { type: 'button', role: 'menuitem', tabindex: '-1', disabled: i.disabled, onclick: () => { close(true); i.run(); } }, h('span', { text: i.label }), i.keys && h('kbd', { text: i.keys })))));
+    : h('button', { type: 'button', role: i.checked === undefined ? 'menuitem' : 'menuitemradio', 'aria-checked': i.checked === undefined ? null : String(!!i.checked), tabindex: '-1', disabled: i.disabled, onclick: () => { close(true); i.run(); } },
+      h('span', { text: i.label }), i.keys && h('kbd', { text: i.keys })))));
   const all = [...el.querySelectorAll('button:not(:disabled)')];
   const close = focusBack => {
     el.remove();

@@ -1,5 +1,5 @@
 // The small windows that ask something before a file is created, moved or put somewhere, and the menu of a file.
-import { $, h, form, toast } from './ui.js';
+import { $, h, dialog, form, toast } from './ui.js';
 import { call } from './bridge.js';
 import { baseName, cleanName, folderOf, isBoard, joinPath } from './vault-index.js';
 import { boardText, freeSpot, newId, parseBoard, NOTE } from './board.js';
@@ -147,6 +147,51 @@ export function sectionDialog(app, path = null) {
   const sync = () => { inputs.name.closest('.field').hidden = !!inputs.section.value; };
   inputs.section.addEventListener('change', sync);
   sync();
+}
+
+// --- Links made and taken away by hand, from the galaxy ---
+
+const starOf = (app, id) => app.index.graph().nodes.find(n => n.id === id);
+const holds = (app, from, to) => !!app.index.notes.get(from)?.meta.links.some(l => app.index.star(l.target) === to);
+
+// Links a note to another one, chosen by name. A name that is no note yet makes a star not written yet.
+// A note not written yet has no text: the link goes into the note chosen.
+export function linkDialog(app, from) {
+  const star = starOf(app, from);
+  if (!star) return;
+  const written = star.written, { inputs } = form(t`Link ${star.name} to another note`, [{ name: 'to', label: t('Note'), placeholder: t('Name of a note'), required: true }], t('Link'), async ({ to }) => {
+    const target = app.index.resolve(to);
+    if (target === from) throw new Error(t('That is the same note.'));
+    if (!written && !target) throw new Error(t('Choose a note that exists: this one is not written yet.'));
+    const there = target || app.index.star(to);
+    if (!there) throw new Error(t('This name is a file, not a note.'));
+    if (app.linked(from, there)) throw new Error(t('These two notes are linked already.'));
+    if (!(written ? app.link(from, there, target ? null : to) : app.link(there, from))) throw new Error(t('The link could not be written.'));
+  }, written ? null : t`${star.name} is not written yet, so the link goes into the note you choose.`);
+  suggest(inputs.to, () => [...app.index.notes.values()].filter(n => n.path !== from && !app.linked(from, n.path) && !app.archived(n.path))
+    .sort((a, b) => a.name.localeCompare(b.name)).map(n => ({ value: app.index.linkText(n.path), label: n.name, detail: n.folder })));
+}
+
+// Every link of a note, each with a button that takes it away. The words of a link stay in the text.
+export function unlinkDialog(app, path) {
+  const star = starOf(app, path);
+  if (!star) return;
+  const graph = app.index.graph(), names = new Map(graph.nodes.map(n => [n.id, n.name]));
+  const others = graph.edges.filter(e => e.a === path || e.b === path).map(e => (e.a === path ? e.b : e.a)).sort((a, b) => names.get(a).localeCompare(names.get(b)));
+  const where = other => { const mine = holds(app, path, other), theirs = holds(app, other, path); return mine && theirs ? t('Written in both notes') : mine ? t`Written in ${star.name}` : t`Written in ${names.get(other)}`; };
+  const row = other => {
+    const li = h('li', {}, h('span', {}, h('strong', { text: names.get(other) }), h('small', { text: where(other) })),
+      h('button', { type: 'button', class: 'mini', text: t('Remove'), 'aria-label': t`Remove the link with ${names.get(other)}`, onclick: () => {
+        if (!app.unlink(path, other)) return;
+        li.replaceChildren(h('span', {}, h('strong', { text: names.get(other) }), h('small', { text: t('Removed') })));
+        (box.querySelector('.unlinks button') || box.querySelector('.dialog-head button')).focus();
+      } }));
+    return li;
+  };
+  const box = dialog(t`Links of ${star.name}`, others.length
+    ? [h('p', { class: 'hint', text: t('Removing a link keeps its words in the text, without the brackets.') }), h('ul', { class: 'unlinks' }, others.map(row))]
+    : h('p', { text: t('This note has no link.') }));
+  (box.querySelector('.unlinks button') || box.querySelector('.dialog-head button')).focus();
 }
 
 async function copyLink(app, path) {

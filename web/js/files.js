@@ -5,6 +5,7 @@ import { $, h, toast, confirm } from './ui.js';
 import { call } from './bridge.js';
 import { VaultIndex, baseName, folderOf, joinPath, cleanName, isBoard } from './vault-index.js';
 import { renameProperty, setProperty } from './properties.js';
+import { addLink, unlink } from './links.js';
 import { boardText } from './board.js';
 import { archiveIn, place } from './places.js';
 import { count, t } from './words.js';
@@ -210,6 +211,43 @@ export class Files {
   setType(path, type) { this.setProperty(path, 'type', type && this.typeWord(type)); }
   typeWord(type) { return this.index.types().find(x => x.id === type || x.name.toLowerCase() === type.toLowerCase())?.word || type; }
 
+  // --- Links drawn in the galaxy ---
+
+  linked(a, b) { return this.index.graph().edges.some(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)); }
+
+  // Writes a link to `to` on a line of its own at the end of `from`. False when there is nothing to write.
+  // `text` is what is written between the brackets, for a note not written yet that no star stands for.
+  link(from, to, text = null) {
+    const note = this.index.notes.get(from), name = text || (to.startsWith('?') ? this.index.graph().nodes.find(n => n.id === to)?.name : this.index.linkText(to));
+    if (!note || !name || from === to || this.linked(from, to)) return false;
+    this.#links([[from, addLink(note.content, name)]], t`${note.name} now links to ${baseName(name)}.`);
+    return true;
+  }
+
+  // Takes away the links between two notes, whichever holds them. The words they showed stay in the text.
+  // Returns the number of notes changed.
+  unlink(a, b) {
+    const changes = [];
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const note = this.index.notes.get(from), found = note?.meta.links.filter(l => this.index.star(l.target) === to) || [];
+      if (found.length) changes.push([from, unlink(note.content, found)]);
+    }
+    if (changes.length) this.#links(changes, t('Link removed. Its words stay in the text.'));
+    return changes.length;
+  }
+
+  // Changes the text of notes, then offers to put it back while nothing else has changed it.
+  #links(changes, message, undo = true) {
+    const before = changes.map(([path]) => [path, this.index.notes.get(path).content]);
+    for (const [path, content] of changes) this.edit(path, content);
+    if (changes.some(([path]) => path === this.state.current)) this.notes.paint();
+    this.refresh();
+    toast(message, '', undo && { label: t('Undo'), run: () => {
+      if (changes.some(([path, content]) => this.index.notes.get(path)?.content !== content)) { toast(t('The note has changed since. Its previous versions hold the text from before.'), 'bad'); return; }
+      this.#links(before, t('Put back.'), false);
+    } });
+  }
+
   #top(path, change) {
     const note = this.index.notes.get(path);
     if (!note) return;
@@ -342,6 +380,7 @@ export class Files {
   #moved(from, to) {
     this.state.trail = this.state.trail.map(x => (x.path === from ? { ...x, path: to } : x));
     this.sidebar.moved(from, to);
+    this.map.moved(from, to);
     for (const c of this.index.reboard(from, to)) this.editBoard(c.path, c.content);
     this.boards.renamed(from, to);
   }

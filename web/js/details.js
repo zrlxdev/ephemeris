@@ -4,6 +4,8 @@ import { dial } from './dial.js';
 import { nearby } from './nearby.js';
 import { PropertiesPanel } from './properties-panel.js';
 import { label } from './types.js';
+import { LAYOUTS } from './layouts.js';
+import { LOOK, RANGE, layoutName } from './galaxy-view.js';
 import { plain } from './markdown.js';
 import { count, t } from './words.js';
 import { addDays, fromYmd, longDay, sameDay, startOfDay, time, until, ymd } from './dates.js';
@@ -115,20 +117,45 @@ export class Details {
     const change = more => { map.set(more); fill(); tell(); };
     const pick = (id, label, key, rows) => h('div', { class: 'field' }, h('label', { for: id, text: label }), h('select', { id, onchange: e => change({ [key]: key === 'hubs' ? Number(e.target.value) : e.target.value }) }, rows.map(([value, text]) => h('option', { value, text, selected: String(options[key]) === String(value) }))));
     const tags = index.tags(), types = index.types().filter(x => x.count), most = Math.max(0, ...index.graph().nodes.map(n => n.links)), away = [...index.notes.keys()].some(p => app.archived(p));
-    this.rest.replaceChildren(
+    this.rest.replaceChildren(this.#look(),
       h('section', { class: 'map-tools' }, h('h2', { text: t('Filters') }),
         h('div', { class: 'field' }, h('label', { for: 'map-filter', text: t('Highlight notes') }), h('input', { id: 'map-filter', type: 'text', value: options.filter, placeholder: t('Name or folder'), autocomplete: 'off', spellcheck: 'false', oninput: e => change({ filter: e.target.value }) })),
         tags.length > 0 && pick('map-tag', t('Tag'), 'tag', [['', t('Every note')], ...tags.map(x => [x.name.toLowerCase(), `#${x.name} (${x.count})`])]),
         types.length > 0 && pick('map-type', t('Type'), 'type', [['', t('Every type')], ...types.map(x => [x.id, `${x.name} (${x.count})`])]),
         most > 5 && pick('map-hubs', t('Very linked notes'), 'hubs', [[0, t('Show all')], ...[5, 10, 25, 50].filter(n => n < most).map(n => [n, t`Hide above ${n} links`])]),
-        box(t('Show notes not written yet'), 'unwritten'), box(t('Show daily and event notes'), 'dated'), box(t('Show notes without links'), 'alone'), box(t('Draw every link'), 'links'), away && box(t('Show archived notes'), 'archived'),
-        h('div', { class: 'filter-foot' }, state, clear),
-        h('div', { class: 'field' }, h('label', { for: 'map-sky', text: t('Sky') }), h('select', { id: 'map-sky', onchange: e => map.keep({ sky: e.target.value }) }, [['color', t('Teal and amber')], ['silver', t('Silver')]].map(([value, text]) => h('option', { value, text, selected: map.settings.sky === value }))))),
+        box(t('Show notes not written yet'), 'unwritten'), box(t('Show daily and event notes'), 'dated'), box(t('Show notes without links'), 'alone'), map.settings.layout === 'orbits' && box(t('Draw every link'), 'links'), away && box(t('Show archived notes'), 'archived'),
+        h('div', { class: 'filter-foot' }, state, clear)),
       h('section', {}, h('h2', { text: t('How to read it') }), h('ul', { class: 'legend' },
         h('li', {}, h('i', { class: 'star orbit' }), t('A band of orbits: one folder')), h('li', {}, h('i', { class: 'star big' }), t('Brighter: more links')), h('li', {}, h('i', { class: 'star hollow' }), t('Hollow: linked, not written yet')), h('li', {}, h('i', { class: 'star here' }), t('Orange: the open note'))),
-      h('p', { class: 'hint', text: t('Around a note, each orbit is one link further away.') }), h('p', { class: 'hint', text: t('Drag to turn, scroll to zoom, double click to open. Lights that cross the disc follow real links.') })),
+      h('p', { class: 'hint', text: t('Around a note, each orbit is one link further away.') }), h('p', { class: 'hint', text: t('Drag to turn, scroll to zoom, double click to open. Lights that cross the disc follow real links.') }),
+      h('p', { class: 'hint', text: t('Hold Option and drag from one star to another to link the two notes. A right click on a star shows what else can be done.') })),
       h('section', {}, h('h2', { text: matching().length ? t('Most linked') : t('Notes') }), list));
     fill();
     tell();
+  }
+
+  // How the galaxy is drawn: its layout, the size of the stars and links, how many names, and the forces of that layout.
+  #look() {
+    const { map } = this.app, { settings } = map, forces = settings.layout === 'forces', pinned = map.pinCount;
+    const percent = v => t`${Math.round(v * 100)}%`, NAMES = [t('None'), t('Few'), t('Some'), t('Many'), t('As many as fit')];
+    const reset = h('button', { type: 'button', text: t('Reset display'), onclick: () => { map.keep({ ...LOOK }); this.render(); $('#map-layout')?.focus(); } });
+    const same = () => { reset.disabled = Object.keys(LOOK).every(k => settings[k] === LOOK[k]); };
+    const slider = (key, text, say) => {
+      const [low, high] = RANGE[key], id = `map-${key}`, shown = h('output', { for: id, text: say(settings[key]) });
+      const input = h('input', { id, type: 'range', min: low, max: high, step: key === 'names' ? 1 : 0.1, value: settings[key], 'aria-valuetext': say(settings[key]),
+        oninput: e => { const v = Number(e.target.value); shown.textContent = say(v); e.target.setAttribute('aria-valuetext', say(v)); map.keep({ [key]: v }, false); same(); },
+        onchange: e => map.keep({ [key]: Number(e.target.value) }) });
+      return h('div', { class: 'field slide' }, h('label', { for: id, text }), shown, input);
+    };
+    const about = { orbits: t('Each folder has its band of orbits around the home note.'), forces: t('Linked notes pull together and the others drift apart. Drag a star to move it: it stays where you leave it.'),
+      circle: t('One circle, folder after folder. The lines across it are links.'), tree: t('The home note on top, the notes one link away on a circle under it, and so on. Groups that never link to it stand beside it.') }[settings.layout];
+    same();
+    return h('section', { class: 'map-tools' }, h('h2', { text: t('Display') }),
+      h('div', { class: 'field' }, h('label', { for: 'map-layout', text: t('Layout') }), h('select', { id: 'map-layout', onchange: e => { map.keep({ layout: e.target.value }); $('#map-layout')?.focus(); } }, LAYOUTS.map(id => h('option', { value: id, text: layoutName(id), selected: settings.layout === id })))),
+      h('p', { class: 'hint', text: about }),
+      slider('size', t('Star size'), percent), slider('thick', t('Link thickness'), percent), slider('names', t('Names'), v => NAMES[v]),
+      forces && slider('push', t('Push apart'), percent), forces && slider('pull', t('Pull along links'), percent), forces && slider('centre', t('Pull to the middle'), percent),
+      h('div', { class: 'filter-foot' }, forces && pinned > 0 && h('button', { type: 'button', text: t`Let ${count(pinned, 'star')} move again`, onclick: () => { map.unpinAll(); this.render(); } }), reset),
+      h('div', { class: 'field' }, h('label', { for: 'map-sky', text: t('Sky') }), h('select', { id: 'map-sky', onchange: e => map.keep({ sky: e.target.value }) }, [['color', t('Teal and amber')], ['silver', t('Silver')]].map(([value, text]) => h('option', { value, text, selected: settings.sky === value })))));
   }
 }
