@@ -201,7 +201,7 @@ export class Sidebar {
     if (row.kind === 'section') {
       const own = this.#section(row.id);
       return [
-        row.id === 'files' && { label: t('New note'), keys: '⌘N', run: () => app.newNote('') }, row.id === 'files' && { label: t('New folder...'), keys: '⇧⌘N', run: () => newFolder(app) }, row.id === 'files' && { label: t('New board...'), keys: '⇧⌘B', run: () => newBoard(app) },
+        row.id === 'files' && { label: t('New note'), keys: '⌘N', run: () => app.newNote('') }, row.id === 'files' && { label: t('New project, person or other type'), keys: '⌥⌘N', run: () => app.run('object.new') }, row.id === 'files' && { label: t('New folder...'), keys: '⇧⌘N', run: () => newFolder(app) }, row.id === 'files' && { label: t('New board...'), keys: '⇧⌘B', run: () => newBoard(app) },
         row.id === 'files' && { label: t('Close every folder'), run: () => { for (const f of app.folders) this.closed.add(f); this.#keepClosed(); this.render(); } },
         row.id === 'recent' && { label: t('Clear this list'), disabled: !this.recents.length, run: () => { this.recents = []; app.saveOwn('recent', '[]'); this.render(); } },
         own.name && { label: t('Rename...'), run: () => this.#rename(own) }, own.name && { label: t('Remove the section'), run: () => this.#drop(own.id) },
@@ -313,7 +313,7 @@ export class Sidebar {
   // The menu beside the name of the vault: new things, then this vault and the others.
   vaultMenu(button) {
     const { app } = this, run = id => { const c = app.commands.find(x => x.id === id); return { label: c.label, keys: c.key, run: () => app.run(id) }; };
-    menu(button, [run('note.new'), run('board.new'), run('folder.new'), { label: t('New section...'), run: () => sectionDialog(app) }, '-', run('vault.reveal'), run('panel.files'), '-',
+    menu(button, [run('note.new'), run('object.new'), run('board.new'), run('folder.new'), { label: t('New section...'), run: () => sectionDialog(app) }, '-', run('vault.reveal'), run('panel.files'), '-',
       ...(app.otherVaults || []).slice(0, 8).map(v => ({ label: t`Go to "${v.name}"`, run: () => app.switchVault(v.id) })), run('vault.open'), run('vault.create')]);
   }
 }

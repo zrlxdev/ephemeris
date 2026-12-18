@@ -28,6 +28,12 @@ In the **galaxy**, every note is a star that turns around your home note: the on
 
 Drag to turn the galaxy, scroll to zoom, click a star to fly to it. Press **H** to hide the information and **Space** to stop the orbits. Press **⇧⌘G** in a note to see the galaxy from there: each orbit is one link further away.
 
+## Types and properties
+
+A note can be a project, a person, a resource, a concept, or a type of your own. Press **⌥⌘N** to write one, or choose the type at the top of the panel on the right. The fields below it are the properties of the note: a status, dates, people, anything you add.
+
+They are written as plain lines at the top of the file, so other editors can read and change them. Under **Other names**, give a note the names people really use: links and search find it by each of them.
+
 ## Boards and library
 
 A **board** (⌘4) is a free space: add notes as cards, write on it, join cards and group them. A card shows the real note, so moving or removing it never changes the note.
@@ -110,6 +116,12 @@ Le panneau de droite dessine les notes autour de celle que vous lisez et liste c
 Dans la **galaxie**, chaque note est une étoile qui tourne autour de votre note d'accueil : celle qui s'appelle Accueil, Index ou Bienvenue au premier niveau du coffre. Chaque dossier a sa propre bande d'orbites, et des ceintures de poussière marquent les limites. Plus une note a de liens, plus elle est vive. Les étoiles creuses sont des notes que vous avez liées sans les avoir encore écrites.
 
 Faites glisser pour tourner la galaxie, défiler pour zoomer, cliquez sur une étoile pour voler vers elle. Appuyez sur **H** pour masquer les informations et sur **Espace** pour arrêter les orbites. Appuyez sur **⇧⌘G** dans une note pour voir la galaxie depuis cette note : chaque orbite est un lien plus loin.
+
+## Types et propriétés
+
+Une note peut être un projet, une personne, une ressource, un concept, ou un type à vous. Appuyez sur **⌥⌘N** pour en écrire une, ou choisissez le type en haut du panneau de droite. Les champs en dessous sont les propriétés de la note : un statut, des dates, des personnes, tout ce que vous ajoutez.
+
+Elles sont écrites en lignes simples en haut du fichier, donc les autres éditeurs peuvent les lire et les changer. Dans **Autres noms**, donnez à une note les noms que l'on emploie vraiment : les liens et la recherche la trouvent par chacun d'eux.
 
 ## Tableaux et bibliothèque
 

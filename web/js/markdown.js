@@ -1,5 +1,6 @@
 // Markdown: analysis for the index, highlighting for the editor, HTML for the reader.
 // Raw HTML in notes is shown as text, never executed.
+import { frontmatter, wordsIn } from './properties.js';
 import { t as say } from './words.js';
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -7,44 +8,6 @@ const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 const TAG = /(^|[\s(])#([\p{L}\p{N}_/-]*[\p{L}_][\p{L}\p{N}_/-]*)/gu;
 const WIKI = /(!?)\[\[([^[\]|#^\n]*)([#^][^[\]|\n]*)?(\|[^[\]\n]*)?\]\]/g;
 const MD_NOTE = /(^|[^!])\[([^\]\n]*)\]\(([^)\s:]+\.md)(#[^)\s]*)?\)/g;
-
-const unquote = s => {
-  const t = s.trim();
-  if (/^"(.*)"$/.test(t)) return t.slice(1, -1).replace(/\\(["\\])/g, '$1');
-  return /^'(.*)'$/.test(t) ? t.slice(1, -1).replace(/''/g, "'") : t;
-};
-export const quoteYaml = s => `"${String(s).replace(/\s+/g, ' ').replace(/(["\\])/g, '\\$1').trim()}"`;
-
-export function frontmatter(text) {
-  const m = /^---[ \t]*\r?\n([\s\S]*?)(?:\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(text);
-  if (!m) return { data: {}, length: 0, lines: 0 };
-  const data = {};
-  let key = null;
-  for (const line of m[1].split(/\r?\n/)) {
-    const item = /^\s*-\s+(.*)$/.exec(line);
-    if (item && key) { (Array.isArray(data[key]) ? data[key] : (data[key] = [])).push(unquote(item[1])); continue; }
-    const pair = /^([^\s:#][^:]*):(?:\s+(.*))?$/.exec(line);
-    if (!pair) continue;
-    key = pair[1].trim();
-    const value = (pair[2] || '').trim();
-    data[key] = /^\[.*\]$/.test(value) && !value.startsWith('[[')
-      ? value.slice(1, -1).split(',').map(unquote).filter(Boolean) : unquote(value);
-  }
-  return { data, length: m[0].length, lines: m[0].split('\n').length - 1 };
-}
-
-// Sets one property and leaves every other character of the note alone. An empty value removes it.
-export function setProperty(text, key, value) {
-  const fm = frontmatter(text), end = /^---[ \t]*\r\n/.test(text) ? '\r\n' : '\n', clean = String(value).replace(/\s+/g, ' ').trim();
-  const line = `${key}: ${/^[\p{L}\p{N}][\p{L}\p{N} _./-]*$/u.test(clean) && !/^(true|false|null|yes|no)$/i.test(clean) ? clean : quoteYaml(clean)}`;
-  if (!fm.length) return clean ? `---${end}${line}${end}---${end}${text}` : text;
-  const lines = text.slice(0, fm.length).split(/\r?\n/), close = lines.findLastIndex(l => /^---[ \t]*$/.test(l));
-  let at = lines.findIndex((l, i) => i > 0 && i < close && l.startsWith(key) && /^\s*:/.test(l.slice(key.length))), count = 0;
-  if (at < 0) at = close; else for (count = 1; at + count < close && /^\s*-\s|^\s+\S/.test(lines[at + count]);) count++;
-  lines.splice(at, count, ...(clean ? [line] : []));
-  if (lines.filter(l => l.trim()).length === 2) return text.slice(fm.length);
-  return lines.join(end) + text.slice(fm.length);
-}
 
 // The note with everything that is not prose replaced by spaces: same length, so positions still match.
 export function prose(text) {
@@ -71,12 +34,23 @@ export function excerpt(text, name = '', size = 180) {
 const decode = s => { try { return decodeURIComponent(s); } catch { return s; } };
 
 export function analyse(text) {
-  const fm = frontmatter(text);
-  const out = { data: fm.data, links: [], headings: [], tags: new Set(), todo: 0, tasks: [] };
-  for (const t of [].concat(fm.data.tags || [], fm.data.tag || [])) {
-    for (const one of String(t).split(/[,\s]+/)) if (one) out.tags.add(one.replace(/^#/, ''));
+  const fm = frontmatter(text), top = text.slice(0, fm.length);
+  const out = { top, data: fm.data, links: [], headings: [], tags: new Set(), aliases: ['aliases', 'alias'].flatMap(k => wordsIn(k, fm.data[k])), todo: 0, tasks: [] };
+  for (const t of ['tags', 'tag'].flatMap(k => wordsIn(k, fm.data[k]))) for (const one of t.split(/[,\s]+/)) if (one) out.tags.add(one.replace(/^#/, ''));
+  let pos = 0, line = 0, fence = null;
+  // A link in a property counts like one in the text: it ties a project to its people.
+  if (top.includes('[[')) for (const raw of top.split('\n')) {
+    const row = fm.rows.find(r => line >= r.from && line < r.to);
+    if (row && !/^\s*#/.test(raw)) for (const m of raw.matchAll(WIKI)) {
+      // Between single quotes, YAML writes an apostrophe twice.
+      const start = pos + m.index + m[1].length + 2, single = raw[m.index - 1] === "'";
+      out.links.push({ target: (single ? m[2].replace(/''/g, "'") : m[2]).trim(), line, start, end: start + m[2].length, embed: !!m[1], wiki: true, prop: row.key, single, text: raw.trim() });
+    }
+    pos += raw.length + 1;
+    line++;
   }
-  let pos = fm.length, line = fm.lines, fence = null;
+  pos = fm.length;
+  line = fm.lines;
   for (const raw of text.slice(fm.length).split('\n')) {
     const f = FENCE.exec(raw);
     if (fence) {
@@ -290,6 +264,9 @@ export function render(text, ctx) {
   const lines = text.slice(fm.length).split(/\r?\n/).map((t, k) => ({ t, n: k + fm.lines }));
   return blocks(lines, ctx);
 }
+
+// One line of text with its links, for instance the value of a property.
+export const renderLine = (text, ctx) => inline(text, ctx);
 
 // The tasks left to do in a note: [{ line, text }].
 export function openTasks(note) {

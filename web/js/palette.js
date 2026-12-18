@@ -1,7 +1,7 @@
 // Find box: notes by name, boards, commands, and text inside notes.
 // With `pick` it only chooses a note, for instance to put it on a board.
 import { h, removeOnClose } from './ui.js';
-import { fuzzy, cleanName } from './vault-index.js';
+import { called, fuzzy, cleanName } from './vault-index.js';
 import { able } from './commands.js';
 import { t } from './words.js';
 
@@ -33,8 +33,8 @@ export function openPalette(app, start = '', { pick = null, title = t('Find note
       if (commands.length) groups.push([t('Commands'), commands.map(c => ({ label: c.label, detail: c.key || '', run: () => app.run(c.id) }))]);
     } else {
       if (!q.startsWith('#')) {
-        const named = notes.map(n => ({ n, s: fuzzy(q, n.name) })).filter(x => x.s >= 0).sort((a, b) => a.s - b.s || a.n.name.localeCompare(b.n.name)).slice(0, 8);
-        if (named.length) groups.push([t('Notes'), named.map(({ n }) => ({ label: n.name, detail: n.folder, run: () => open(n.path) }))]);
+        const named = notes.map(n => ({ n, ...called(q, n) })).filter(x => x.score >= 0).sort((a, b) => a.score - b.score || a.n.name.localeCompare(b.n.name)).slice(0, 8);
+        if (named.length) groups.push([t('Notes'), named.map(({ n, alias }) => ({ label: n.name, detail: alias ? t`also called ${alias}` : n.folder, run: () => open(n.path) }))]);
         const laid = boards.map(n => ({ n, s: fuzzy(q, n.name) })).filter(x => x.s >= 0).sort((a, b) => a.s - b.s).slice(0, 4);
         if (laid.length) groups.push([t('Boards'), laid.map(({ n }) => ({ label: n.name, detail: n.folder, run: () => app.openBoard(n.path) }))]);
         const able = commands.map(c => ({ c, s: fuzzy(q, c.label) })).filter(x => x.s >= 0 && x.s < 20).sort((a, b) => a.s - b.s).slice(0, 4);

@@ -3,7 +3,8 @@
 export const FR = {
   '#note': 'note|notes', '#card': 'carte|cartes', '#file': 'fichier|fichiers', '#link': 'lien|liens', '#task': 'tâche|tâches',
   '#event': 'événement|événements', '#timed event': 'événement à heure fixe|événements à heure fixe', '#calendar': 'calendrier|calendriers',
-  '=status': 'statut', '=date': 'date', '=time': 'heure', '=calendar': 'calendrier', '=location': 'lieu', '=tags': 'étiquettes', '=tag': 'étiquette', '=aliases': 'alias',
+  '=status': 'statut', '=date': 'date', '=time': 'heure', '=calendar': 'calendrier', '=location': 'lieu', '=tags': 'étiquettes', '=tag': 'étiquette', '=aliases': 'alias', '=alias': 'alias',
+  '=type': 'type', '=people': 'personnes', '=role': 'rôle', '=organization': 'organisation', '=email': 'e-mail', '=phone': 'téléphone', '=author': 'auteur', '=year': 'année', '=source': 'source',
 
   // Views and commands
   'Galaxy': 'Galaxie', 'Notes': 'Notes', 'Calendar': 'Calendrier', 'Boards': 'Tableaux', 'Library': 'Bibliothèque', 'Views': 'Vues',
@@ -19,6 +20,15 @@ export const FR = {
   'Show or hide files': 'Afficher ou masquer les fichiers', 'Show or hide details': 'Afficher ou masquer les détails',
   'Open another vault': 'Ouvrir un autre coffre', 'Create a vault': 'Créer un coffre', 'Show vault in Finder': 'Afficher le coffre dans le Finder', 'Keyboard shortcuts': 'Raccourcis clavier',
   'Files': 'Fichiers', 'Files panel': 'Panneau des fichiers', 'Details': 'Détails', 'Details panel': 'Panneau des détails', 'Vault actions': 'Actions sur le coffre', 'Notes in this vault': 'Notes de ce coffre',
+
+  // Types and properties
+  'Type': 'Type', 'Every type': 'Tous les types', 'Another type...': 'Un autre type...', 'Project': 'Projet', 'Person': 'Personne', 'Resource': 'Ressource', 'Concept': 'Concept',
+  'New project, person or other type': 'Nouveau projet, personne ou autre type', 'New note with a type': 'Nouvelle note avec un type', 'Set the type of the note': 'Définir le type de la note', 'Set type...': 'Définir le type...', 'Type of "{0}"': 'Type de « {0} »',
+  'Name of the new type': 'Nom du nouveau type', 'For instance recipe, place or book. It stays in the list as long as a note has this type.': 'Par exemple recette, lieu ou livre. Il reste dans la liste tant qu\'une note a ce type.',
+  'Properties': 'Propriétés', 'Edit the properties of the note': 'Modifier les propriétés de la note', 'Add a property': 'Ajouter une propriété', 'Kind of value': 'Genre de valeur', 'Text': 'Texte', 'Date': 'Date', 'Yes or no': 'Oui ou non', 'Yes': 'Oui', 'No': 'Non',
+  'start date': 'date de début', 'due date': 'échéance', 'web address': 'adresse web', 'other names': 'autres noms', 'also called {0}': 'aussi appelée {0}', 'Suggestions': 'Suggestions',
+  'Make it a list': 'En faire une liste', 'Make it a single value': 'En faire une valeur unique', 'Edit in the text': 'Modifier dans le texte', 'see the text': 'voir le texte',
+  'Rename "{0}"': 'Renommer « {0} »', 'Only in this note. This is the word written at the top of the file.': 'Seulement dans cette note. C\'est le mot écrit en haut du fichier.', 'This note already has a property with this name.': 'Cette note a déjà une propriété de ce nom.',
 
   // First screen and vault
   'Your notes and your calendar, in one sky.': 'Vos notes et votre calendrier, dans un même ciel.',
@@ -55,7 +65,7 @@ export const FR = {
   'Rename...': 'Renommer...', 'Move to a folder...': 'Déplacer dans un dossier...', 'Show in Finder': 'Afficher dans le Finder', 'Explore around it': 'Explorer autour',
   'Add to a board...': 'Ajouter à un tableau...', 'Set status...': 'Définir le statut...', 'Copy link text': 'Copier le texte du lien', 'Link copied.': 'Lien copié.', 'The link could not be copied.': 'Le lien n\'a pas pu être copié.',
   'Actions for {0}': 'Actions pour {0}', 'New note here': 'Nouvelle note ici', 'New folder here...': 'Nouveau dossier ici...', 'No notes yet.': 'Aucune note pour l\'instant.',
-  'Status': 'Statut', 'Status of "{0}"': 'Statut de « {0} »', '{0} of "{1}"': '{0} de « {1} »', 'Choices': 'Choix', 'To do': 'À faire', 'Doing': 'En cours', 'Done': 'Terminé',
+  'Status': 'Statut', '{0} of "{1}"': '{0} de « {1} »', 'Choices': 'Choix', 'To do': 'À faire', 'Doing': 'En cours', 'Done': 'Terminé',
   'Written at the top of the note. Leave it empty to remove it.': 'Écrit en haut de la note. Laissez vide pour l\'enlever.',
   'Note': 'Note', 'Note title': 'Titre de la note', 'Note actions': 'Actions sur la note', 'Note text in Markdown': 'Texte de la note en Markdown', 'Folder of this note': 'Dossier de cette note',
   'Mode': 'Mode', 'Read': 'Lire', 'Write': 'Écrire', 'Write {0}': 'Écrire {0}', 'Start writing': 'Commencer à écrire', 'This note is empty.': 'Cette note est vide.', 'Notes to link': 'Notes à lier',

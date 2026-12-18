@@ -2,6 +2,8 @@
 import { $, h, toast } from './ui.js';
 import { dial } from './dial.js';
 import { nearby } from './nearby.js';
+import { PropertiesPanel } from './properties-panel.js';
+import { label } from './types.js';
 import { plain } from './markdown.js';
 import { count, t } from './words.js';
 import { addDays, fromYmd, longDay, sameDay, startOfDay, time, until, ymd } from './dates.js';
@@ -15,19 +17,23 @@ export class Details {
 
   constructor(app) {
     this.app = app;
-    this.host = h('div', { class: 'side-body' });
+    // The properties keep their own place: a field in use must not be drawn again.
+    this.props = new PropertiesPanel(app);
+    this.rest = h('div');
+    this.host = h('div', { class: 'side-body' }, this.props.el, this.rest);
     $('#side').prepend(this.host);
   }
 
   render() { return (this.ready = this.#render()); }
 
   async #render() {
-    const turn = ++this.#turn, { app, host } = this, { view } = app.state;
+    const turn = ++this.#turn, { app, rest } = this, { view } = app.state;
     // A closed panel is drawn when it opens.
     if ($('#app').hidden || $('#side').hidden) return;
+    this.props.show(view === 'notes' ? app.note : null);
     if (view === 'map') { this.#galaxy(); return; }
     if (view === 'boards') { this.#fill(app.boards.side()); return; }
-    if (view === 'library') { host.replaceChildren(); return; }
+    if (view === 'library') { rest.replaceChildren(); return; }
     const { note } = app, noteDay = view === 'notes' ? fromYmd(note?.meta.data.date) || fromYmd(note?.name) : null;
     const day = view === 'calendar' ? app.state.day : noteDay || startOfDay(new Date());
     let events = [], failure = '';
@@ -51,10 +57,10 @@ export class Details {
 
   // Draws the panel again without losing the keyboard's place or the scroll.
   #fill(parts) {
-    const { host } = this, focused = host.contains(document.activeElement) ? [...host.querySelectorAll('button')].indexOf(document.activeElement) : -1, top = host.scrollTop;
-    host.replaceChildren(...parts.filter(Boolean));
+    const { host, rest } = this, focused = rest.contains(document.activeElement) ? [...rest.querySelectorAll('button')].indexOf(document.activeElement) : -1, top = host.scrollTop;
+    rest.replaceChildren(...parts.filter(Boolean));
     host.scrollTop = top;
-    if (focused >= 0) host.querySelectorAll('button')[focused]?.focus();
+    if (focused >= 0) rest.querySelectorAll('button')[focused]?.focus();
   }
 
   #next(events) {
@@ -83,7 +89,7 @@ export class Details {
     const button = (onclick, ...content) => h('button', { type: 'button', onclick }, ...content), strong = text => h('strong', { text });
     return [
       nearby(app, note.path),
-      grouped.size ? section(t('Linked from'), 'links', [...grouped].map(([path, list]) => h('li', {}, button(() => app.openNote(path, { line: list[0].line }), strong(list[0].name), h('span', { text: lead(list[0].text) })))))
+      grouped.size ? section(t('Linked from'), 'links', [...grouped].map(([path, list]) => h('li', {}, button(() => app.openNote(path, { line: list[0].line }), strong(list[0].name), h('span', { text: list[0].prop ? label(list[0].prop) : lead(list[0].text) })))))
         : h('section', {}, h('h2', { text: t('Linked from') }), h('p', { class: 'hint', text: t('No other note links here yet.') })),
       said.length && section(t('Named but not linked'), 'links mentions', said.map(m => h('li', {}, button(() => app.openNote(m.path, { line: m.line }), strong(m.name), h('span', { text: lead(m.text) })),
         h('button', { type: 'button', class: 'mini', text: t('Link'), 'aria-label': t`Link the mention in ${m.name}`, onclick: () => { app.edit(m.path, index.linkMention(note.path, m)); this.render(); toast(t`"${m.name}" now links here.`); } })))),
@@ -108,11 +114,12 @@ export class Details {
     const tell = () => { const { now, all } = map.shown; state.textContent = now === all ? t`${count(all, 'note')} shown` : t`${now} of ${count(all, 'note')} shown`; clear.hidden = !map.active; };
     const change = more => { map.set(more); fill(); tell(); };
     const pick = (id, label, key, rows) => h('div', { class: 'field' }, h('label', { for: id, text: label }), h('select', { id, onchange: e => change({ [key]: key === 'hubs' ? Number(e.target.value) : e.target.value }) }, rows.map(([value, text]) => h('option', { value, text, selected: String(options[key]) === String(value) }))));
-    const tags = index.tags(), most = Math.max(0, ...index.graph().nodes.map(n => n.links)), away = [...index.notes.keys()].some(p => app.archived(p));
-    this.host.replaceChildren(
+    const tags = index.tags(), types = index.types().filter(x => x.count), most = Math.max(0, ...index.graph().nodes.map(n => n.links)), away = [...index.notes.keys()].some(p => app.archived(p));
+    this.rest.replaceChildren(
       h('section', { class: 'map-tools' }, h('h2', { text: t('Filters') }),
         h('div', { class: 'field' }, h('label', { for: 'map-filter', text: t('Highlight notes') }), h('input', { id: 'map-filter', type: 'text', value: options.filter, placeholder: t('Name or folder'), autocomplete: 'off', spellcheck: 'false', oninput: e => change({ filter: e.target.value }) })),
         tags.length > 0 && pick('map-tag', t('Tag'), 'tag', [['', t('Every note')], ...tags.map(x => [x.name.toLowerCase(), `#${x.name} (${x.count})`])]),
+        types.length > 0 && pick('map-type', t('Type'), 'type', [['', t('Every type')], ...types.map(x => [x.id, `${x.name} (${x.count})`])]),
         most > 5 && pick('map-hubs', t('Very linked notes'), 'hubs', [[0, t('Show all')], ...[5, 10, 25, 50].filter(n => n < most).map(n => [n, t`Hide above ${n} links`])]),
         box(t('Show notes not written yet'), 'unwritten'), box(t('Show daily and event notes'), 'dated'), box(t('Show notes without links'), 'alone'), box(t('Draw every link'), 'links'), away && box(t('Show archived notes'), 'archived'),
         h('div', { class: 'filter-foot' }, state, clear),

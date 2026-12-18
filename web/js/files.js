@@ -4,7 +4,7 @@
 import { $, h, toast, confirm } from './ui.js';
 import { call } from './bridge.js';
 import { VaultIndex, baseName, folderOf, joinPath, cleanName, isBoard } from './vault-index.js';
-import { setProperty } from './markdown.js';
+import { renameProperty, setProperty } from './properties.js';
 import { boardText } from './board.js';
 import { archiveIn, place } from './places.js';
 import { count, t } from './words.js';
@@ -106,7 +106,7 @@ export class Files {
   edit(path, content) {
     const note = this.index.notes.get(path);
     if (!note || note.content === content) return;
-    const shape = () => JSON.stringify([note.meta.links.map(l => l.target), note.meta.headings, note.meta.data, note.meta.todo]), before = shape();
+    const shape = () => JSON.stringify([note.meta.links.map(l => l.target), note.meta.headings, note.meta.top, note.meta.todo]), before = shape();
     this.index.set(path, content, note.mtime);
     note.dirty = true;
     clearTimeout(note.timer);
@@ -164,6 +164,7 @@ export class Files {
   // Puts an earlier text back. The present one becomes an earlier version in its turn. Throws when it cannot.
   async restore(path, content) {
     this.boards.finish();
+    this.details.props.finish();
     const file = this.file(path);
     if (!file || file.conflict) throw new Error(t('Settle the unsaved changes first.'));
     await call('versions.keep', { path, content: file.content, reason: 'restore' });
@@ -176,6 +177,7 @@ export class Files {
   // Called before quitting. False means something could not be written.
   async flush() {
     this.boards?.finish();
+    this.details?.props.finish();
     const open = [...this.index.notes.values(), ...this.index.boards.values()].filter(n => n.dirty || n.saving);
     await Promise.all(open.map(n => this.write(n.path)));
     return !open.some(n => n.dirty);
@@ -202,10 +204,16 @@ export class Files {
   }
 
   // Properties are lines at the top of the note, so any other editor sees the same status.
-  setProperty(path, key, value) {
+  setProperty(path, key, value) { this.#top(path, text => setProperty(text, key, value)); }
+  renameProperty(path, key, name) { this.#top(path, text => renameProperty(text, key, name)); }
+  // `type` is the id or the name of a type; an empty one makes a plain note again.
+  setType(path, type) { this.setProperty(path, 'type', type && this.typeWord(type)); }
+  typeWord(type) { return this.index.types().find(x => x.id === type || x.name.toLowerCase() === type.toLowerCase())?.word || type; }
+
+  #top(path, change) {
     const note = this.index.notes.get(path);
     if (!note) return;
-    this.edit(path, setProperty(note.content, key, value));
+    this.edit(path, change(note.content));
     if (path === this.state.current) this.notes.paint();
     this.refresh();
   }
@@ -225,6 +233,9 @@ export class Files {
     if (folder && !this.folders.includes(folder)) this.scan();
     return true;
   }
+
+  // The first lines of a note that has a type and nothing else yet.
+  typed(type) { return type ? setProperty('', 'type', this.typeWord(type)) : ''; }
 
   async createNote(name, content = '', { folder = '', write = true } = {}) {
     const path = `${joinPath(folder, name)}.md`;

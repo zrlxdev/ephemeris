@@ -2,7 +2,7 @@
 // `note` commands need an open note, `file` ones an open note or board.
 import { $, h, dialog } from './ui.js';
 import { setupDialog } from './setup.js';
-import { boardDialog, moveDialog, newBoard, newFolder, renameDialog, sectionDialog, statusDialog } from './file-dialogs.js';
+import { boardDialog, moveDialog, newBoard, newFolder, objectDialog, renameDialog, sectionDialog, statusDialog, typeDialog } from './file-dialogs.js';
 import { versionsDialog } from './versions.js';
 import { current, keys, t } from './words.js';
 
@@ -10,6 +10,7 @@ export function commandsOf(app) {
   const note = run => () => run(app, app.state.current), file = run => () => run(app, app.subject), galaxy = run => () => { app.show('map'); run(app.map); };
   return [
     { id: 'note.new', label: t('New note'), key: '⌘N', run: () => app.newNote() },
+    { id: 'object.new', label: t('New project, person or other type'), key: '⌥⌘N', run: () => objectDialog(app) },
     { id: 'note.today', label: t("Today's note"), key: '⌘D', run: () => app.days.open(new Date()) },
     { id: 'folder.new', label: t('New folder'), key: '⇧⌘N', run: () => newFolder(app) },
     { id: 'board.new', label: t('New board'), key: '⇧⌘B', run: () => newBoard(app) },
@@ -31,6 +32,8 @@ export function commandsOf(app) {
     { id: 'note.rename', label: t('Rename note'), key: '⌘R', note: true, run: note(renameDialog) },
     { id: 'note.move', label: t('Move note to a folder'), key: '⇧⌘M', note: true, run: note(moveDialog) },
     { id: 'note.board', label: t('Add note to a board'), note: true, run: note(boardDialog) },
+    { id: 'note.type', label: t('Set the type of the note'), note: true, run: note(typeDialog) },
+    { id: 'note.properties', label: t('Edit the properties of the note'), note: true, run: () => app.showProperties(true) },
     { id: 'note.status', label: t('Set the status of the note'), note: true, run: note(statusDialog) },
     { id: 'note.versions', label: t('Previous versions'), file: true, run: file(versionsDialog) },
     { id: 'note.archive', label: t('Archive, or take out of the archive'), file: true, run: () => app.archive(app.subject) },

@@ -1,9 +1,12 @@
 // The note page: title, reader and editor.
 import { $, h, icon, ICONS, menu } from './ui.js';
-import { render, highlight, toggleTask } from './markdown.js';
-import { fuzzy } from './vault-index.js';
+import { esc, render, renderLine, highlight, toggleTask } from './markdown.js';
+import { frontmatter, wordsIn } from './properties.js';
+import { label, typeOf } from './types.js';
+import { fromYmd, longDay } from './dates.js';
+import { called } from './vault-index.js';
 import { fileActions } from './file-dialogs.js';
-import { known, t } from './words.js';
+import { t } from './words.js';
 
 const ITEM = /^(\s*)(?:([-*+])|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?(.*)$/;
 
@@ -97,11 +100,26 @@ export class NotesView {
     this.reader.innerHTML = render(note.content, this.app.reading(note.path));
     const first = this.reader.firstElementChild;
     if (first?.matches('.h1') && first.textContent.trim() === note.name.trim()) first.remove();
-    const shown = Object.entries(note.meta.data).filter(([k, v]) => k !== 'event' && String(v).length);
-    if (shown.length) this.reader.prepend(h('dl', { class: 'properties' }, shown.map(([k, v]) => h('div', {}, h('dt', { text: known(k) }), h('dd', { text: [].concat(v).join(', ') })))));
-    if (!this.reader.childElementCount) {
+    const empty = !this.reader.childElementCount, facts = this.#facts(note);
+    if (facts) this.reader.prepend(facts);
+    if (empty) {
       this.reader.append(h('p', { class: 'hint' }, t('This note is empty.'), ' ', h('button', { type: 'button', class: 'link', text: t('Start writing'), onclick: () => this.app.setMode('write', true) })));
     }
+  }
+
+  // The properties above the text. They are hidden while the details panel, which lets one change them, stands beside the page.
+  #facts(note) {
+    const reading = this.app.reading(note.path), { rows } = frontmatter(note.content), type = typeOf(note.meta.data);
+    const said = ({ key, kind, value }) => {
+      if (key === 'type' && type) return type.name;
+      if (kind === 'check') return value ? t('Yes') : t('No');
+      if (kind === 'date') return longDay(fromYmd(value));
+      const tags = /^tags?$/i.test(key), span = h('span');
+      span.innerHTML = wordsIn(key, value).map(v => (tags ? renderLine(`#${v.replace(/^#/, '')}`, reading) : /\[\[|:\/\//.test(v) ? renderLine(v, reading) : esc(v))).join(tags ? ' ' : ', ');
+      return span;
+    };
+    const shown = rows.filter(r => r.kind === 'other' || (String(r.value).length && !(r.key === 'event' && String(r.value).includes('@'))));
+    return shown.length ? h('dl', { class: 'properties' }, shown.map(r => h('div', {}, h('dt', { text: label(r.key) }), h('dd', {}, r.kind === 'other' ? t('see the text') : said(r))))) : null;
   }
 
   // Whether the file on disk holds what is on screen, and what to do when it does not.
@@ -249,14 +267,14 @@ export class NotesView {
     const m = /\[\[([^[\]\n|#]*)$/.exec(value.slice(Math.max(0, a - 200), a));
     if (!m || document.activeElement !== this.text) { this.#closeList(); return; }
     const found = [...this.app.index.notes.values()].filter(n => n.path !== this.note.path)
-      .map(n => ({ n, score: fuzzy(m[1], n.name) })).filter(x => x.score >= 0)
+      .map(n => ({ n, ...called(m[1], n) })).filter(x => x.score >= 0)
       .sort((x, y) => x.score - y.score || x.n.name.localeCompare(y.n.name)).slice(0, 7);
     if (!found.length) { this.#closeList(); return; }
     this.from = a - m[1].length;
     this.picked = 0;
-    this.list.replaceChildren(...found.map(({ n }, i) => h('li', { role: 'option', id: `s${i}`, 'aria-selected': String(i === 0), onmousedown: e => { e.preventDefault(); this.#pick(n.path); } },
-      h('span', { text: n.name }), n.folder && h('small', { text: n.folder }))));
-    this.found = found.map(x => x.n.path);
+    this.list.replaceChildren(...found.map((x, i) => h('li', { role: 'option', id: `s${i}`, 'aria-selected': String(i === 0), onmousedown: e => { e.preventDefault(); this.#pick(x); } },
+      h('span', { text: x.alias || x.n.name }), (x.alias || x.n.folder) && h('small', { text: x.alias ? x.n.name : x.n.folder }))));
+    this.found = found;
     this.list.hidden = false;
     this.text.setAttribute('aria-controls', 'suggest');
     this.text.setAttribute('aria-activedescendant', 's0');
@@ -280,11 +298,12 @@ export class NotesView {
     return true;
   }
 
-  #pick(path) {
+  // A note found by another name is linked under its own, and the text shows the other.
+  #pick({ n, alias }) {
     const at = this.text.selectionStart, closed = this.text.value.startsWith(']]', at);
     const start = this.from;
     this.#closeList();
-    this.insert(`${this.app.index.linkText(path)}]]`, start, closed ? at + 2 : at);
+    this.insert(`${this.app.index.linkText(n.path)}${alias ? `|${alias}` : ''}]]`, start, closed ? at + 2 : at);
     this.#closeList();
   }
 

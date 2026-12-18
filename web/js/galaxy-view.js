@@ -7,6 +7,7 @@ import { Hud } from './hud.js';
 import { CORE, orbits, rounds, speed } from './orbits.js';
 import { around as nearest } from './graph.js';
 import { baseName } from './vault-index.js';
+import { typeOf } from './types.js';
 import { count, t } from './words.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)'), wide = matchMedia('(min-width: 981px)');
@@ -14,7 +15,7 @@ export const FOLDER_COLORS = ['#8fd0c0', '#f0c674', '#8fb8f0', '#f09a9a', '#c3ae
 const INK = '#e9eee9', SIGNAL = '#ff6b2c', VOID = '#080d0e', PITCH = 0.6, TURN = 2 * Math.PI;
 const PLUS = 'M10 4v12M4 10h12', MINUS = 'M4 10h12';
 // What the filters are when nothing is filtered.
-const OPEN = { filter: '', tag: '', unwritten: true, dated: true, alone: true, archived: false, hubs: 0, folder: null };
+const OPEN = { filter: '', tag: '', type: '', unwritten: true, dated: true, alone: true, archived: false, hubs: 0, folder: null };
 const parts = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 // Stars are mostly silver, with a breath of their folder's colour.
 const silver = hex => parts(hex).map((v, i) => Math.round(v * 0.5 + [238, 242, 240][i] * 0.5)).join(',');
@@ -121,7 +122,7 @@ export class GalaxyView {
   // --- Contents ---
 
   refresh() {
-    const { app } = this, { index } = app, { nodes: every, edges } = index.graph(), { filter, tag, unwritten, dated, alone, archived, hubs, folder, depth } = this.options, { centre } = this;
+    const { app } = this, { index } = app, { nodes: every, edges } = index.graph(), { filter, tag, type, unwritten, dated, alone, archived, hubs, folder, depth } = this.options, { centre } = this;
     const nodes = archived ? every : every.filter(n => n.id === centre || !app.archived(n.id));
     const top = id => (id.includes('/') && !id.startsWith('?') ? id.split('/')[0] : '');
     const counts = new Map();
@@ -134,7 +135,7 @@ export class GalaxyView {
 
     const words = filter.trim().toLowerCase();
     const tagged = n => [...(index.notes.get(n.id)?.meta.tags || [])].some(x => x.toLowerCase() === tag || x.toLowerCase().startsWith(`${tag}/`));
-    let kept = nodes.filter(n => n.id === centre || ((unwritten || n.written) && (dated || !n.dated) && (alone || n.links) && (!hubs || n.links <= hubs) && (!tag || tagged(n))));
+    let kept = nodes.filter(n => n.id === centre || ((unwritten || n.written) && (dated || !n.dated) && (alone || n.links) && (!hubs || n.links <= hubs) && (!tag || tagged(n)) && (!type || typeOf(index.notes.get(n.id)?.meta.data || {})?.id === type)));
     if (centre) {
       // Counted through the notes that are shown, so that hiding a hub also hides what only hangs on it.
       const here = new Set(kept.map(n => n.id)), ring = nearest(edges.filter(e => here.has(e.a) && here.has(e.b)), centre, depth);

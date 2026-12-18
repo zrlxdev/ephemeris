@@ -2,7 +2,7 @@
 import { $, h, dialog, form, toast } from './ui.js';
 import { call } from './bridge.js';
 import { setupDialog } from './setup.js';
-import { quoteYaml } from './markdown.js';
+import { quoteYaml } from './properties.js';
 import { cleanName } from './vault-index.js';
 import { t } from './words.js';
 import { addDays, eventTime, fromYmd, hm, longDay, sameDay, startOfDay, time, ymd } from './dates.js';

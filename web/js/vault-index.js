@@ -1,6 +1,8 @@
 // In-memory index of the vault: names, links, backlinks, search.
 import { analyse, prose } from './markdown.js';
+import { wordsIn } from './properties.js';
 import { parseBoard, renameInBoard } from './board.js';
+import { typesIn } from './types.js';
 
 const norm = s => s.normalize('NFC').toLowerCase();
 export const isBoard = path => /\.canvas$/i.test(path || '');
@@ -25,11 +27,11 @@ export class VaultIndex {
   #touch() { this.shape++; this.#names = null; this.#back = null; this.#graph = null; }
 
   set(path, content, mtime) {
-    const known = this.notes.get(path), note = known || { path, name: baseName(path), folder: folderOf(path) }, before = known && linksOf(known);
+    const known = this.notes.get(path), note = known || { path, name: baseName(path), folder: folderOf(path) }, before = known && linksOf(known), called = known?.meta.aliases.join('\n');
     Object.assign(note, { content, mtime, meta: analyse(content) });
     this.notes.set(path, note);
     this.#back = null;
-    if (!known) this.#touch(); else if (linksOf(note) !== before) this.#graph = null;
+    if (!known) this.#touch(); else if (note.meta.aliases.join('\n') !== called) { this.#names = null; this.#graph = null; } else if (linksOf(note) !== before) this.#graph = null;
     return note;
   }
 
@@ -51,12 +53,12 @@ export class VaultIndex {
 
   #lookup() {
     if (this.#names) return this.#names;
-    const notes = new Map(), assets = new Map();
+    const notes = new Map(), assets = new Map(), aliases = new Map();
     const add = (map, key, path) => { const k = norm(key); if (!map.has(k)) map.set(k, []); map.get(k).push(path); };
-    for (const path of this.notes.keys()) add(notes, baseName(path), path);
+    for (const n of this.notes.values()) { add(notes, n.name, n.path); for (const a of n.meta.aliases) add(aliases, a.trim(), n.path); }
     for (const path of [...this.assets, ...this.boards.keys()]) add(assets, path.split('/').pop(), path);
-    for (const map of [notes, assets]) for (const list of map.values()) list.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
-    return (this.#names = { notes, assets });
+    for (const map of [notes, assets, aliases]) for (const list of map.values()) list.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    return (this.#names = { notes, assets, aliases });
   }
 
   #find(map, target, strip) {
@@ -67,7 +69,9 @@ export class VaultIndex {
     return list.find(p => plain(p) === wanted) || list.find(p => plain(p).endsWith(`/${wanted}`)) || null;
   }
 
-  resolve(target) { return target ? this.#find(this.#lookup().notes, target, true) : null; }
+  // By name first, then by one of the other names that a note gives itself.
+  resolve(target) { return target ? this.#named(target) || this.#lookup().aliases.get(norm(target.trim()))?.[0] || null : null; }
+  #named(target) { return this.#find(this.#lookup().notes, target, true); }
   resolveAsset(target) { return target ? this.#find(this.#lookup().assets, target, false) : null; }
 
   // Shortest text that still points at this note.
@@ -84,7 +88,7 @@ export class VaultIndex {
         const to = this.resolve(link.target);
         if (!to || to === note.path) continue;
         if (!map.has(to)) map.set(to, []);
-        map.get(to).push({ path: note.path, name: note.name, text: link.text, line: link.line });
+        map.get(to).push({ path: note.path, name: note.name, text: link.text, line: link.line, prop: link.prop });
       }
     }
     return (this.#back = map);
@@ -105,14 +109,16 @@ export class VaultIndex {
     return [...found.values()];
   }
 
-  // Places where other notes write this note's name without linking it. One per note.
+  // Places where other notes write one of this note's names without linking it. One per note.
   mentions(path, limit = 20) {
-    const note = this.notes.get(path), name = note?.name.normalize('NFC');
-    if (!name || name.length < 3 || /^\d+$/.test(name)) return [];
-    const linked = new Set(this.backlinks(path).map(b => b.path)), low = norm(name), out = [];
-    const word = new RegExp(`(?<![\\p{L}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu');
+    const note = this.notes.get(path), names = note ? [note.name, ...note.meta.aliases].map(x => x.normalize('NFC').trim()).filter(x => x.length > 2 && !/^\d+$/.test(x)).sort((a, b) => b.length - a.length) : [];
+    if (!names.length) return [];
+    const linked = new Set(this.backlinks(path).map(b => b.path)), low = names.map(norm), out = [];
+    const word = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
     for (const n of this.notes.values()) {
-      if (n.path === path || linked.has(n.path) || !n.content.toLowerCase().includes(low)) continue;
+      if (n.path === path || linked.has(n.path)) continue;
+      const all = n.content.toLowerCase();
+      if (!low.some(x => all.includes(x))) continue;
       const m = word.exec(prose(n.content));
       if (!m) continue;
       const from = n.content.lastIndexOf('\n', m.index) + 1, end = n.content.indexOf('\n', m.index), lead = Math.max(0, m.index - from - 40);
@@ -138,12 +144,37 @@ export class VaultIndex {
   properties() {
     const all = new Map();
     for (const n of this.notes.values()) for (const [k, v] of Object.entries(n.meta.data)) {
-      if (['tags', 'tag', 'aliases', 'date', 'event', 'time', 'calendar', 'location'].includes(k.toLowerCase()) || typeof v !== 'string' || !v || v.length > 40) continue;
+      if (['tags', 'tag', 'aliases', 'alias', 'date', 'event', 'time', 'calendar', 'location'].includes(k.toLowerCase()) || typeof v !== 'string' || !v || v.length > 40 || /^\d{4}-\d{2}-\d{2}$|:\/\/|@/.test(v)) continue;
       if (!all.has(k)) all.set(k, new Map());
       const low = norm(v);
       if (!all.get(k).has(low)) all.get(k).set(low, v);
     }
     return [...all].map(([name, values]) => ({ name, values: [...values.values()] })).filter(p => p.values.length <= 12).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  types() { return typesIn(this.notes.values()); }
+
+  // The names of every property of the vault, the most common first.
+  keys() {
+    const all = new Map();
+    for (const n of this.notes.values()) for (const k of Object.keys(n.meta.data)) all.set(k, (all.get(k) || 0) + 1);
+    return [...all].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
+  }
+
+  // What the vault already holds under this name, the most common first.
+  values(key) {
+    const all = new Map();
+    for (const n of this.notes.values()) for (const v of wordsIn(key, n.meta.data[key])) all.set(v, (all.get(v) || 0) + 1);
+    return [...all].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
+  }
+
+  // The kind of value other notes give to this property, or null when none holds it.
+  kindOf(key) {
+    for (const n of this.notes.values()) {
+      const v = n.meta.data[key];
+      if (v !== undefined && v.length) return Array.isArray(v) ? 'list' : /^\d{4}-\d{2}-\d{2}$/.test(v) ? 'date' : /^(true|false)$/.test(v) ? 'check' : 'text';
+    }
+    return null;
   }
 
   // Shared by the galaxy and the details panel, and kept until a note changes.
@@ -180,8 +211,9 @@ export class VaultIndex {
     for (const note of this.notes.values()) {
       let content = note.content, changed = false;
       for (const l of [...note.meta.links].sort((a, b) => b.start - a.start)) {
-        if ((this.resolve(l.target) || this.resolveAsset(l.target)) !== from) continue;
-        const text = l.wiki ? (clash || l.target.includes('/') ? to.replace(/\.md$/i, '') : name) : encodeURI(to);
+        // A link by another name of the note is left alone: it still leads there after the renaming.
+        if ((this.#named(l.target) || this.resolveAsset(l.target)) !== from) continue;
+        const plain = l.wiki ? (clash || l.target.includes('/') ? to.replace(/\.md$/i, '') : name) : encodeURI(to), text = l.single ? plain.replace(/'/g, "''") : plain;
         if (content.slice(l.start, l.end).trim() === text) continue;
         content = content.slice(0, l.start) + text + content.slice(l.end);
         changed = true;
@@ -213,6 +245,13 @@ export class VaultIndex {
     }
     return out;
   }
+}
+
+// How well a note answers to what is typed, by its name or by one of its other names: { score, alias }.
+export function called(query, note) {
+  let score = fuzzy(query, note.name), alias = null;
+  for (const a of note.meta.aliases) { const s = fuzzy(query, a); if (s >= 0 && (score < 0 || s < score)) { score = s; alias = a; } }
+  return { score, alias };
 }
 
 // Subsequence match: lower is better, -1 means no match.

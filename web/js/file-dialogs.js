@@ -3,8 +3,11 @@ import { $, h, form, toast } from './ui.js';
 import { call } from './bridge.js';
 import { baseName, cleanName, folderOf, isBoard, joinPath } from './vault-index.js';
 import { boardText, freeSpot, newId, parseBoard, NOTE } from './board.js';
+import { cleanKey, frontmatter } from './properties.js';
+import { field, KNOWN, label, typeOf } from './types.js';
+import { suggest } from './suggest.js';
 import { versionsDialog } from './versions.js';
-import { known, t } from './words.js';
+import { t } from './words.js';
 
 const ready = () => !$('#app').hidden;
 
@@ -42,9 +45,71 @@ export function moveDialog(app, path) {
 
 export function statusDialog(app, path, key = 'status') {
   const note = app.index.notes.get(path), used = app.index.properties().find(p => p.name === key)?.values || [];
-  const { inputs } = form(key === 'status' ? t`Status of "${note.name}"` : t`${known(key)} of "${note.name}"`, [{ name: 'value', label: key === 'status' ? t('Status') : known(key), value: typeof note.meta.data[key] === 'string' ? note.meta.data[key] : '', hint: t('Written at the top of the note. Leave it empty to remove it.') }], t('Save'), ({ value }) => app.setProperty(path, key, value));
+  const { inputs } = form(t`${label(key)} of "${note.name}"`, [{ name: 'value', label: label(key), value: typeof note.meta.data[key] === 'string' ? note.meta.data[key] : '', hint: t('Written at the top of the note. Leave it empty to remove it.') }], t('Save'), ({ value }) => app.setProperty(path, key, value));
   const words = [...new Set([...used, ...(key === 'status' ? [t('To do'), t('Doing'), t('Done')] : [])])];
   inputs.value.closest('.field').append(h('div', { class: 'choices', role: 'group', 'aria-label': t('Choices') }, words.map(w => h('button', { type: 'button', text: w, onclick: () => { inputs.value.value = w; inputs.value.focus(); } }))));
+}
+
+// --- Types and properties ---
+
+// The list of types, and a field for a new one that is only there when it is asked for.
+const typeFields = (app, value, none) => [
+  { name: 'type', label: t('Type'), type: 'select', value, options: [...(none ? [{ value: '', label: t('Note') }] : []), ...app.index.types().map(x => ({ value: x.id, label: x.name })), { value: '+', label: t('Another type...') }] },
+  { name: 'own', label: t('Name of the new type'), hint: t('For instance recipe, place or book. It stays in the list as long as a note has this type.') },
+];
+const typeOfForm = ({ type, own }) => { if (type === '+' && !own) throw new Error(t`${t('Name of the new type')} is empty.`); return type === '+' ? own : type; };
+function followType(inputs, then) {
+  const sync = () => { inputs.own.closest('.field').hidden = inputs.type.value !== '+'; then?.(); };
+  inputs.type.addEventListener('change', () => { sync(); if (inputs.type.value === '+') inputs.own.focus(); });
+  sync();
+}
+
+export function typeDialog(app, path, value = typeOf(app.index.notes.get(path).meta.data)?.id || '') {
+  const { inputs } = form(t`Type of "${baseName(path)}"`, typeFields(app, value, true), t('Save'), v => app.setType(path, typeOfForm(v)));
+  followType(inputs);
+  if (value === '+') inputs.own.focus();
+}
+
+// A new project, person or anything else: a note that starts with its type. The rest is filled in beside it.
+export function objectDialog(app, value = 'project') {
+  if (!ready()) return;
+  const folders = [...app.folders].sort((a, b) => a.localeCompare(b)).map(f => ({ value: f, label: f.split('/').join(' / ') }));
+  const { inputs } = form(t('New note with a type'), [...typeFields(app, value), { name: 'name', label: t('Name'), required: true },
+    { name: 'folder', label: t('Folder'), type: 'select', value: '', options: [{ value: '', label: t`${app.vaultName} (top level)` }, ...folders] }], t('Create'), async v => {
+    const name = cleanName(v.name);
+    if (!name) throw new Error(t('This name cannot be used.'));
+    if (!(await app.createNote(name, app.typed(typeOfForm(v)), { folder: v.folder }))) throw new Error(t('The note was not created.'));
+    app.showProperties();
+  });
+  let chosen = false;
+  inputs.folder.addEventListener('change', () => { chosen = true; });
+  followType(inputs, () => { if (!chosen) inputs.folder.value = app.homeOf(inputs.type.value); });
+  inputs.name.focus();
+}
+
+// Asks for the name of a property and the kind of value it holds. `done` gets both; nothing is written yet.
+export function propertyDialog(app, path, done) {
+  const { index } = app, held = frontmatter(index.notes.get(path).content).rows.map(r => r.key.toLowerCase());
+  const keys = [...new Map([...KNOWN, ...index.keys().filter(k => k !== 'event')].map(k => [k.toLowerCase(), k])).values()], same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  // Typed as it is shown, or as it is written in the notes: both mean the same property.
+  const keyOf = name => keys.find(k => same(k, name)) || keys.find(k => same(label(k), name)) || cleanKey(name);
+  const { inputs } = form(t('Add a property'), [{ name: 'name', label: t('Name'), required: true }, { name: 'kind', label: t('Kind of value'), type: 'select', value: 'text', options: [{ value: 'text', label: t('Text') }, { value: 'date', label: t('Date') }, { value: 'list', label: t('List') }, { value: 'check', label: t('Yes or no') }] }], t('Add'), ({ name, kind }) => {
+    const key = keyOf(name);
+    if (!key) throw new Error(t('This name cannot be used.'));
+    done(key, kind);
+  });
+  const guess = () => { const key = keyOf(inputs.name.value.trim()), kind = field(key).kind || index.kindOf(key); if (kind) inputs.kind.value = kind; };
+  inputs.name.addEventListener('input', guess);
+  suggest(inputs.name, () => keys.filter(k => !same(k, 'type') && !held.includes(k.toLowerCase())).map(k => ({ value: label(k), label: label(k) })), value => { inputs.name.value = value; guess(); });
+}
+
+export function renamePropertyDialog(app, path, key) {
+  form(t`Rename "${label(key)}"`, [{ name: 'name', label: t('Name'), value: key, required: true, hint: t('Only in this note. This is the word written at the top of the file.') }], t('Rename'), ({ name }) => {
+    const to = cleanKey(name), rows = frontmatter(app.index.notes.get(path).content).rows;
+    if (!to) throw new Error(t('This name cannot be used.'));
+    if (to !== key && rows.some(r => r.key === to)) throw new Error(t('This note already has a property with this name.'));
+    app.renameProperty(path, key, to);
+  });
 }
 
 // Puts a note on a board from anywhere. The card points at the note, nothing is copied.
@@ -97,6 +162,7 @@ export function fileActions(app, path) {
     '-',
     !board && { label: t('Explore around it'), keys: keys('note.around'), run: () => app.explore(path) },
     !board && { label: t('Add to a board...'), run: () => boardDialog(app, path) },
+    !board && { label: t('Set type...'), run: () => typeDialog(app, path) },
     !board && { label: t('Set status...'), run: () => statusDialog(app, path) },
     !board && { label: t('Copy link text'), run: () => copyLink(app, path) },
     '-',

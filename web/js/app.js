@@ -13,7 +13,7 @@ import { BoardsView } from './boards-view.js';
 import { LibraryView } from './library-view.js';
 import { Days } from './days.js';
 import { Details } from './details.js';
-import { Panels, tiny } from './panels.js';
+import { Panels, narrow, tiny } from './panels.js';
 import { Sidebar } from './sidebar.js';
 import { able, barButtons, browserKeys, commandsOf } from './commands.js';
 import { openPalette } from './palette.js';
@@ -21,6 +21,7 @@ import { startPage } from './start-page.js';
 import { starter } from './starter.js';
 import { startTips } from './tip.js';
 import { isDated } from './places.js';
+import { typeOf } from './types.js';
 import { current, keys, t } from './words.js';
 import { addDays, prefs as datePrefs, sameDay, startOfDay, time, until } from './dates.js';
 
@@ -168,7 +169,7 @@ class App extends Files {
 
   // Back and Forward: a note leads back to the board or the galaxy it was opened from.
   // The galaxy is remembered with the note it was centred on.
-  #leave() { const here = this.state.trail[this.state.at]; if (here?.view === 'map' && this.state.view === 'map') here.path = this.map.centre; }
+  #leave() { this.details.props.finish(); const here = this.state.trail[this.state.at]; if (here?.view === 'map' && this.state.view === 'map') here.path = this.map.centre; }
 
   #visit(view, path) {
     const { trail, at } = this.state, here = trail[at];
@@ -260,7 +261,8 @@ class App extends Files {
   openLibrary(filter) { this.library.only(filter); this.library.notes(); this.show('library'); }
   openTasks() { this.library.tasks(); this.show('library'); }
 
-  follow(target, section = '') {
+  // `type` is given to the note when it has to be written first.
+  follow(target, section = '', type = '') {
     if (!target) { this.notes.goToSection(section); return; }
     const path = this.index.resolve(target);
     const file = path ? null : this.index.resolveAsset(target);
@@ -269,7 +271,7 @@ class App extends Files {
     else if (file) this.ask('vault.reveal', { path: file });
     else {
       const parts = target.replace(/\.md$/i, '').split('/').map(cleanName).filter(Boolean);
-      if (parts.length) this.createNote(parts.join('/'));
+      if (parts.length) this.createNote(parts.join('/'), this.typed(type));
     }
   }
 
@@ -286,9 +288,24 @@ class App extends Files {
   }
 
   // A new note goes beside the open one, unless that one belongs to a day, an event or the archive.
+  beside() { const { note } = this; return note?.folder && !isDated(note.folder, [note]) && !this.archived(note.path) ? note.folder : ''; }
+  // One that has a type goes with most of the others of this type.
+  homeOf(type) {
+    const folders = new Map();
+    for (const n of this.index.notes.values()) if (typeOf(n.meta.data)?.id === type && !this.archived(n.path)) folders.set(n.folder, (folders.get(n.folder) || 0) + 1);
+    return folders.size ? [...folders].sort((a, b) => b[1] - a[1])[0][0] : this.beside();
+  }
+
+  // The properties of the open note are at the top of the details. On a narrow window this panel covers the page.
+  showProperties(asked = false) {
+    if (this.state.view !== 'notes') this.show('notes');
+    if ($('#side').hidden && (asked || !narrow.matches)) { this.panels.set('side', true); this.details.render(); }
+    if (asked) this.details.props.ask('type');
+  }
+
   async newNote(folder) {
     if ($('#app').hidden) return;
-    const { note } = this, beside = note?.folder && !isDated(note.folder, [note]) && !this.archived(note.path) ? note.folder : '', into = folder ?? beside;
+    const into = folder ?? this.beside();
     const path = await this.createNote(this.freeName(into, t('Untitled')), '', { folder: into });
     if (path) { this.notes.title.focus(); this.notes.title.select(); }
   }
