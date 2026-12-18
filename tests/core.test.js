@@ -12,6 +12,8 @@ import { place, isDated, archiveIn } from '../web/js/places.js';
 import { changes, folded } from '../web/js/diff.js';
 import { starter } from '../web/js/starter.js';
 import { fieldsOf, typeOf } from '../web/js/types.js';
+import { LAYOUTS, Forces, circle, tree } from '../web/js/layouts.js';
+import { addLink, unlink } from '../web/js/links.js';
 
 let passed = 0, failed = 0;
 const eq = (name, got, want) => {
@@ -272,6 +274,45 @@ eq('archive folder', [archiveIn([]), archiveIn(['Archives', 'Work']), archiveIn(
 // The graph is only made again when links, dates or files change
 { const v = new VaultIndex(); v.set('A.md', 'See [[B]]', 1); v.set('B.md', 'x', 1); const g = v.graph(), shape = v.shape; v.set('A.md', 'See [[B]] again', 2);
   eq('a word does not redraw the graph', [v.graph() === g, v.shape === shape], [true, true]); v.set('A.md', 'See [[C]]', 3); eq('a link does', [v.graph() === g, v.shape === shape, v.graph().nodes.length], [false, true, 3]); v.set('D.md', '', 1); eq('a new file changes the shape', v.shape > shape, true); }
+
+// Layouts other than orbits
+eq('four layouts', LAYOUTS, ['orbits', 'forces', 'circle', 'tree']);
+{ const nodes = ['B/b', 'A/a', 'A/c', 'Home'].map(id => ({ id, name: id.split('/').pop(), folder: id.includes('/') ? id.split('/')[0] : '' })), c = circle(nodes, 'Home');
+  eq('circle: the middle note at the centre', c.spots.get('Home'), [0, 0, 0]);
+  eq('circle: the others on one circle', [...c.spots].filter(([id]) => id !== 'Home').map(([, p]) => Math.round(Math.hypot(p[0], p[2]))), [120, 120, 120]);
+  eq('circle: folder after folder', [...c.spots.keys()].filter(id => id !== 'Home'), ['A/a', 'A/c', 'B/b']); }
+{ const n = id => ({ id, name: id }), e = (a, b) => ({ a, b });
+  const nodes = ['root', 'a', 'b', 'a1', 'a2', 'x', 'y', 'alone'].map(n), edges = [e('root', 'a'), e('root', 'b'), e('a', 'a1'), e('a', 'a2'), e('a1', 'b'), e('x', 'y')];
+  const r = tree(nodes, edges, 'root'), at = id => r.spots.get(id), level = id => Math.round((at(id)[1] - at('root')[1]) / r.row);
+  eq('tree: levels by links from the root', ['root', 'a', 'b', 'a1', 'a2'].map(level), [0, 1, 1, 2, 2]);
+  eq('tree: each note hangs from one note above', [r.parent.get('a1'), r.parent.get('b'), r.parent.has('root')], ['a', 'root', false]);
+  eq('tree: another group is a tree beside it', [r.roots, level('x'), level('y'), Math.round(at('x')[2])], [['root', 'x'], 0, 1, Math.round(at('root')[2])]);
+  const ring = id => Math.hypot(at(id)[0] - at('a')[0], at(id)[2] - at('a')[2]);
+  eq('tree: children on a circle under their note', Math.abs(ring('a1') - ring('a2')) < 1e-9 && ring('a1') > 0, true);
+  eq('tree: a note without a link lies under everything', at('alone')[1] > Math.max(...['a1', 'a2', 'y'].map(id => at(id)[1])), true);
+  const big = Array.from({ length: 3000 }, (_, i) => n(`n${i}`)), wide = big.slice(1).map((x, i) => e(`n${Math.floor(i / 3)}`, x.id)), from = Date.now(), t3 = tree(big, wide, 'n0');
+  eq('tree: 3,000 notes, deep, without a stack overflow, quickly', [t3.spots.size, Date.now() - from < 500], [3000, true]); }
+{ const n = id => ({ id }), nodes = ['h', 'a', 'b', 'c', 'd'].map(n), edges = [{ a: 'h', b: 'a' }, { a: 'h', b: 'b' }, { a: 'c', b: 'd' }];
+  const run = settings => { const f = new Forces(nodes, edges, { pins: new Map([['h', [0, 0, 0]]]) }); Object.assign(f.settings, settings); while (f.moving) f.step(); return f; };
+  const f = run({}), d = (f, a, b) => Math.hypot(...f.place(a).map((v, i) => v - f.place(b)[i]));
+  eq('forces: a pinned note stays', f.place('h'), [0, 0, 0]);
+  eq('forces: the same start at each launch', run({}).place('c'), f.place('c'));
+  eq('forces: linked notes closer than the others', d(f, 'c', 'd') < d(f, 'a', 'c'), true);
+  eq('forces: they settle', f.moving, false);
+  eq('forces: pushing harder spreads them', d(run({ push: 3 }), 'a', 'c') > d(run({ push: 0.3 }), 'a', 'c'), true);
+  eq('forces: pulling harder brings linked notes closer', d(run({ pull: 3 }), 'c', 'd') < d(run({ pull: 0.2 }), 'c', 'd'), true);
+  f.unpin('h'); f.pin('a', [100, 0, 0]); f.wake(); while (f.moving) f.step(); eq('forces: a star moved by hand stays there', f.place('a'), [100, 0, 0]);
+  const big = Array.from({ length: 2000 }, (_, i) => n(`n${i}`)), links = big.map((x, i) => ({ a: x.id, b: `n${(i * 7 + 3) % 2000}` })), sim = new Forces(big, links), from = Date.now();
+  for (let i = 0; i < 20; i++) sim.step();
+  eq('forces: 2,000 notes take a few milliseconds a step', (Date.now() - from) / 20 < 12, true); }
+
+// Links made and taken away
+eq('a link at the end, after an empty line', addLink('# Title\nText.  \n\n', 'Budget'), '# Title\nText.\n\n[[Budget]]\n');
+eq('a link in an empty note', addLink('', 'Budget'), '[[Budget]]\n');
+{ const text = '---\npeople:\n  - "[[Sam]]"\n---\nSee [[Budget]], [[Budget|the costs]], ![[Budget#Total]] and [money](Budget.md#total).\n', links = analyse(text).links;
+  eq('a link taken away leaves its words', unlink(text, links.filter(l => l.target.startsWith('Budget'))), '---\npeople:\n  - "[[Sam]]"\n---\nSee Budget, the costs, Budget and money.\n');
+  eq('in a property too', unlink(text, links.filter(l => l.target === 'Sam')).split('\n')[2], '  - "Sam"');
+  eq('a link not found is left alone', unlink('See [[A]]', [{ target: 'A', start: 1, end: 2, wiki: true }]), 'See [[A]]'); }
 
 print(`${passed} passed, ${failed} failed`);
 if (failed) quit(1);
