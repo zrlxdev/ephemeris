@@ -134,11 +134,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             system(say("Quit Ephemeris"), #selector(NSApplication.terminate(_:)), "q"),
         ])
         _ = menu(say("File"), [
-            page(say("New Note"), "note.new", "n"), page(say("Today's Note"), "note.today", "d"),
+            page(say("New Note"), "note.new", "n"), page(say("New Project, Person or Other Type..."), "object.new", "n", [.command, .option]), page(say("Today's Note"), "note.today", "d"),
             page(say("New Folder..."), "folder.new", "n", [.command, .shift]), page(say("New Event..."), "event.new", "e", [.command, .shift]), page(say("New Board..."), "board.new", "b", [.command, .shift]), line(),
             page(say("Open Vault..."), "vault.open", "o", [.command, .shift]), page(say("Create Vault..."), "vault.create"), page(say("Show Vault in Finder"), "vault.reveal"), line(),
             page(say("Rename Note..."), "note.rename", "r"), page(say("Move Note..."), "note.move", "m", [.command, .shift]),
-            page(say("Add to or Remove from Favourites"), "note.star", "d", [.command, .shift]), page(say("Previous Versions..."), "note.versions"),
+            page(say("Edit Properties"), "note.properties"), page(say("Add to or Remove from Favourites"), "note.star", "d", [.command, .shift]), page(say("Previous Versions..."), "note.versions"),
             page(say("Archive Note"), "note.archive"), page(say("Move Note to Trash"), "note.trash", "\u{8}"), line(),
             system(say("Close Window"), #selector(NSWindow.performClose(_:)), "w"),
         ])

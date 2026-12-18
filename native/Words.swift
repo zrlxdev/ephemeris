@@ -21,7 +21,7 @@ enum Words {
     static let french: [String: String] = [
         // Menus
         "About Ephemeris": "À propos d'Ephemeris", "Setup...": "Réglages...", "Hide Ephemeris": "Masquer Ephemeris", "Hide Others": "Masquer les autres", "Show All": "Tout afficher", "Quit Ephemeris": "Quitter Ephemeris",
-        "File": "Fichier", "New Note": "Nouvelle note", "Today's Note": "Note du jour", "New Folder...": "Nouveau dossier...", "New Event...": "Nouvel événement...", "New Board...": "Nouveau tableau...",
+        "File": "Fichier", "New Note": "Nouvelle note", "New Project, Person or Other Type...": "Nouveau projet, personne ou autre type...", "Edit Properties": "Modifier les propriétés", "Today's Note": "Note du jour", "New Folder...": "Nouveau dossier...", "New Event...": "Nouvel événement...", "New Board...": "Nouveau tableau...",
         "Open Vault...": "Ouvrir un coffre...", "Create Vault...": "Créer un coffre...", "Show Vault in Finder": "Afficher le coffre dans le Finder", "Rename Note...": "Renommer la note...", "Move Note...": "Déplacer la note...", "Move Note to Trash": "Placer la note dans la corbeille", "Previous Versions...": "Versions précédentes...", "Add to or Remove from Favourites": "Ajouter aux favoris ou en retirer", "Archive Note": "Archiver la note", "Close Window": "Fermer la fenêtre",
         "Edit": "Édition", "Undo": "Annuler", "Redo": "Rétablir", "Cut": "Couper", "Copy": "Copier", "Paste": "Coller", "Select All": "Tout sélectionner",
         "View": "Présentation", "Galaxy": "Galaxie", "Notes": "Notes", "Calendar": "Calendrier", "Boards": "Tableaux", "Library": "Bibliothèque", "Switch Between Read and Write": "Passer de la lecture à l'écriture",
