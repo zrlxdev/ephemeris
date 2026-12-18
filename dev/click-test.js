@@ -52,7 +52,7 @@ export async function run() {
     check('rename updates links', files.get('Projects/Garden redesign.md').content.includes('[[Plants]]'));
   });
   await step('note menu', async () => {
-    await click($('.note-tools .icon')); check('note menu opens', all('.menu [role=menuitem]').length === 12, all('.menu [role=menuitem]').length);
+    await click($('.note-tools .icon')); check('note menu opens', all('.menu [role=menuitem]').length === 13, all('.menu [role=menuitem]').length);
     $('.menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); check('menu closes with Escape', !$('.menu'));
     await click($('.note-tools .icon')); await click(byText('.menu button', 'Move to a folder')); fill($('select', dlg()), 'Guide'); await click($('button.primary', dlg()), 200);
     check('move note', files.has('Guide/Plants.md') && !dlg());

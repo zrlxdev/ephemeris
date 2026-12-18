@@ -63,11 +63,15 @@ export async function run() {
   app.library.only({ text: 'zzqq' }); app.library.render(); await wait(60); scan('tasks, nothing found'); app.library.notes(); app.library.render(); await wait(60); scan('library, nothing found'); app.library.only({}); app.library.render();
   app.run('view.calendar'); await wait(200);
   for (const b of document.querySelectorAll('#view-calendar button')) if (/^(month|mois)$/i.test(b.textContent.trim())) { b.click(); await wait(300); scan('month'); break; }
+  // Types and properties: links, tags, a choice of words, what cannot be changed here, and the same lines in the page.
+  const typed = 'Projects/Garden redesign.md'; app.openNote(typed); app.panels.set('side', true); app.setType(typed, 'project'); app.setProperty(typed, 'people', ['[[Sam]]', '[[Plant list]]']); app.edit(typed, app.note.content.replace('type: project', 'type: project\nmap:\n  a: 1\nurl: "https://example.com/a"')); app.refresh(); await wait(300); scan('properties');
+  const status = document.querySelector('.prop[data-prop=status] input'); status.focus(); status.value = ''; status.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); scan('suggestions'); status.value = app.note.meta.data.status; status.blur(); document.querySelector('.prop[data-prop=status] > .icon').click(); await wait(60); scan('menu of a property'); document.querySelector('.menu')?.remove();
+  app.panels.set('side', false); await wait(200); scan('properties in the page'); app.openLibrary(); document.querySelector('[data-mode=list]').click(); await wait(200); scan('library with types'); app.show('notes'); app.panels.set('side', true);
   // A favourite, a moment in the previous versions, the menus and a label.
   const garden = 'Projects/Garden redesign.md'; app.openNote(garden); app.panels.set('files', true); app.run('note.star'); await wait(120); scan('side bar with a favourite');
   for (const s of ['#tree [data-section=files]', `#tree [data-in=files][data-path="${garden}"]`]) { document.querySelector(s)?.closest('.row').querySelector('.row-more').click(); await wait(60); scan('menu'); document.querySelector('.menu')?.remove(); }
   await app.ask('versions.keep', { path: garden, content: `${app.index.notes.get(garden).content.replace('Order', 'Buy')}`, reason: 'edit' }); app.run('note.versions'); await wait(400); scan('previous versions'); document.querySelectorAll('dialog[open]').forEach(d => d.close());
   document.querySelector('#toggle-files').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); await wait(600); scan('label');
-  for (const id of ['find', 'shortcuts', 'calendars', 'event.new', 'note.new', 'note.rename', 'note.board', 'note.status']) { app.run(id); await wait(300); scan(`dialog ${id}`); document.querySelectorAll('dialog[open]').forEach(d => d.close()); await wait(80); }
+  for (const id of ['find', 'shortcuts', 'calendars', 'event.new', 'note.new', 'object.new', 'note.type', 'note.rename', 'note.board', 'note.status']) { app.run(id); await wait(300); scan(`dialog ${id}`); document.querySelectorAll('dialog[open]').forEach(d => d.close()); await wait(80); }
   return { texts: count, lowest: low, failures: Object.fromEntries(bad) };
 }
