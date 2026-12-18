@@ -47,6 +47,13 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 3 (the reference moves all the time; Pause an
 | No shadow except menus and dialogs | Shadow marks what floats above the deck |
 | The same galaxy around one note: one orbit per link away | Distance answers "how is this related" without reading a line; the spacing of words needs no second chart style |
 | Solid bar for the scope of the galaxy | It says what is shown and how to go back, so it must stay readable over any sky |
+| Four layouts, chosen from the scope bar, the side panel, a right click or L | Orbits group by folder, forces by links, the circle shows links across the vault, the tree shows how far each note is from home. The layout is named in the bar, so nobody wonders why the sky moved |
+| In the tree, links that hold a note are drawn, the others faint | A tree is read along its branches; every link at full strength would be a net |
+| A moved star stays where it is left, with a broken ring | Placing by hand is a decision, so the forces must not undo it. The ring says why that star no longer moves; one item lets it go |
+| A new link is a line of its own at the end of the note | The text the person wrote is not cut into; the link is easy to find and to remove by hand |
+| A removed link leaves its words | Taking a link away must not take a sentence with it. Undo puts the brackets back |
+| A preview after a short pause on a star, never on the way past | The pointer often crosses stars; a card at every crossing would flicker |
+| Display settings change the view while the slider moves, and are kept when it is let go | One sees the effect before choosing it; a launch later, the sky looks the same |
 | Filters only from what is stored | Name, folder, tag, written or not, dated, linked or not, number of links. A filter that cannot be true is left out |
 | Small map beside a note, with the same list under it | Two links away at a glance; the list gives the words and works without a mouse |
 | Named but not linked | Finds links the writer forgot; one button adds each, nothing is added alone |

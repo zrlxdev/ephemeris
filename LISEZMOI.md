@@ -8,7 +8,7 @@ Vos notes et votre calendrier dans un même ciel, sur macOS. Vos notes sont de s
 
 ## Télécharger
 
-1. Prenez `Ephemeris-1.3.zip` dans la [dernière version](https://github.com/zrlxdev/ephemeris/releases/latest) et ouvrez-le.
+1. Prenez `Ephemeris-1.4.zip` dans la [dernière version](https://github.com/zrlxdev/ephemeris/releases/latest) et ouvrez-le.
 2. Placez **Ephemeris** dans votre dossier Applications et ouvrez-la.
 3. macOS la bloque la première fois, car l'app n'est pas enregistrée auprès d'Apple (il faut pour cela un compte développeur payant). Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**, descendez jusqu'au message sur Ephemeris et cliquez sur **Ouvrir quand même**. C'est à faire une seule fois.
 
@@ -20,7 +20,7 @@ Il faut macOS 14 ou plus récent. Fonctionne sur les processeurs Apple et Intel 
 
 - **Notes** : Markdown avec `[[liens]]`, étiquettes, tâches, tableaux et encadrés. Un coffre Obsidian s'ouvre tel quel, sans ses extensions. Renommer une note met à jour les liens vers elle.
 - **Types et propriétés** : une note peut être un projet, une personne, une ressource, un concept, ou un type à vous. Le statut, les dates, les personnes et les autres noms se modifient à côté de la note et sont écrits en lignes simples en haut du fichier.
-- **Galaxie** : tout le coffre, ou seulement les notes autour d'une note. Les étoiles les plus vives ont le plus de liens.
+- **Galaxie** : tout le coffre, ou seulement les notes autour d'une note. Les étoiles les plus vives ont le plus de liens. Quatre dispositions : orbites, forces, cercle, arbre. Pointez une étoile pour lire son début, faites un clic droit pour ses actions, maintenez ⌥ et glissez d'une étoile à une autre pour lier deux notes. Dans la disposition par forces, une étoile déplacée reste là où vous la laissez. Taille, épaisseur, noms et forces se règlent dans le panneau latéral.
 - **Tableaux** : disposez vos notes en cartes, reliez-les par des flèches, groupez-les. Enregistrés en JSON Canvas, un format ouvert.
 - **Bibliothèque** : les mêmes notes en liste, en cartes, ou en colonnes par statut.
 - **Barre latérale** : accueil, note du jour, tâches et tableaux, puis favoris, fichiers récents, vos propres sections et les archives, dans l'ordre que vous voulez.
