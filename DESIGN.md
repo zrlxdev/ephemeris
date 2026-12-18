@@ -60,6 +60,12 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 3 (the reference moves all the time; Pause an
 | The side bar stays open on the page it leads to | The way back must not disappear with the click |
 | Icons for the four pages only: a house, a clock, a ticked box, two joined cards | They stand for a page and help the eye at the top of the list. Files have a name, so they need no icon |
 | Badges only for a count or a kind | Open tasks, number of boards, archived notes, "board" beside a board. Nothing is marked as new |
+| Properties at the top of the details, changed in place | What a note is comes before what it is linked to. Beside the page they are not shown a second time in the text |
+| A type is one line, `type: project` | Any editor can read and change it. A type of the user lasts as long as a note carries it, so there is no list of types to look after |
+| A type offers its fields empty and writes none | The file holds what was filled in, not a form |
+| People are written as links | The project and the person then know each other, in the panel and in the galaxy |
+| What the panel does not understand is shown as it stands | Rewriting the work of another app would break it. The button leads to its lines |
+| A field writes when it is left, Escape gives back | No half-typed word in the file; leaving by a shortcut or quitting counts as leaving |
 | Archive is a folder of the vault | It stays readable in any app. Its notes leave the lists and the galaxy, but links, search and one box bring them back |
 | Tasks are read from the notes, never copied | One text, one truth. A task ticked by mistake stays in sight, struck through, until the page is left |
 | Previous versions kept without asking | Nobody makes a copy before a mistake. They live in the settings of the Mac, not in the vault, so they are neither synced nor counted as notes |
