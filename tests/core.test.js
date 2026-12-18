@@ -1,6 +1,7 @@
 // Run with: sh tests/run.sh   (uses the JavaScriptCore shell that ships with macOS)
 import { parseIcs, eventsIn } from '../web/js/ics.js';
-import { analyse, render, highlight, toggleTask, frontmatter, setProperty, prose, excerpt, openTasks, plain } from '../web/js/markdown.js';
+import { analyse, render, highlight, toggleTask, prose, excerpt, openTasks, plain } from '../web/js/markdown.js';
+import { cleanKey, frontmatter, renameProperty, setProperty, wordsIn } from '../web/js/properties.js';
 import { orbits, homeOf, rounds } from '../web/js/orbits.js';
 import { around } from '../web/js/graph.js';
 import { parseBoard, boardText, renameInBoard, bounds, fit, inside, freeSpot, touches, sides, wire } from '../web/js/board.js';
@@ -10,6 +11,7 @@ import { FR } from '../web/js/fr.js';
 import { place, isDated, archiveIn } from '../web/js/places.js';
 import { changes, folded } from '../web/js/diff.js';
 import { starter } from '../web/js/starter.js';
+import { fieldsOf, typeOf } from '../web/js/types.js';
 
 let passed = 0, failed = 0;
 const eq = (name, got, want) => {
@@ -135,6 +137,51 @@ eq('remove the last property', setProperty('---\nstatus: done\n---\nText', 'stat
 eq('replace a list', setProperty('---\nstatus:\n  - a\n  - b\nk: 1\n---\nT', 'status', 'c'), '---\nstatus: c\nk: 1\n---\nT');
 eq('windows line ends stay', setProperty('---\r\nstatus: a\r\n---\r\nT', 'status', 'b'), '---\r\nstatus: b\r\n---\r\nT');
 eq('a longer name is another property', setProperty('---\nstatus_old: a\n---\nT', 'status', 'b'), '---\nstatus_old: a\nstatus: b\n---\nT');
+// Properties written by hand or by another app: read for what they are, and never rewritten for what they are not
+const top = (...lines) => `---\n${lines.join('\n')}\n---\nText\n`, kinds = text => frontmatter(text).rows.map(r => `${r.key}:${r.kind}`).join();
+const mixed = top('# my notes', 'title: "A: b"', 'due: 2026-12-24', 'done: false', 'people:', '  - "[[Marie Curie]]"', "  - '[[L''usine]]'", 'tags: [a, "b, c"]', 'place: [[Paris]]', 'text: |', '  one', '  # two', 'map:', '  k: v', 'sets: [[a, b], c]', 'empty:', 'who: {a: 1}', 'n: 12');
+eq('kinds of properties', kinds(mixed), 'title:text,due:date,done:check,people:list,tags:list,place:text,text:other,map:other,sets:other,empty:text,who:other,n:text');
+eq('their values', frontmatter(mixed).data, { title: 'A: b', due: '2026-12-24', done: 'false', people: ['[[Marie Curie]]', "[[L'usine]]"], tags: ['a', 'b, c'], place: '[[Paris]]', empty: '', n: '12' });
+eq('a list keeps the lines that do not change', setProperty(mixed, 'people', ['[[Marie Curie]]', 'New']), mixed.replace("  - '[[L''usine]]'", '  - New'));
+eq('a short list stays on its line', setProperty(mixed, 'tags', ['b, c', 'd e']), mixed.replace('[a, "b, c"]', '["b, c", d e]'));
+eq('an empty list goes away', setProperty(mixed, 'people', []), mixed.replace(/people:\n.*\n.*\n/, ''));
+eq('yes or no', setProperty(mixed, 'done', true), mixed.replace('false', 'true'));
+eq('a new list, one per line', setProperty('x', 'people', ['[[A]]', 'B']), '---\npeople:\n  - "[[A]]"\n  - B\n---\nx');
+eq('a text becomes a list', setProperty(top('tags: a b'), 'tags', ['a', 'b', 'c']), top('tags:', '  - a', '  - b', '  - c'));
+for (const r of frontmatter(mixed).rows.filter(x => x.kind !== 'other')) eq(`writing ${r.key} as it is changes nothing it says`, frontmatter(setProperty(mixed, r.key, r.value === '' ? 'z' : r.value)).data, { ...frontmatter(mixed).data, ...(r.value === '' && { [r.key]: 'z' }) });
+eq('the comment of a line stays', [frontmatter(top('status: done # ask Bob')).data.status, setProperty(top('status: done # ask Bob'), 'status', 'open')], ['done', top('status: open # ask Bob')]);
+eq('a number sign in a word is text', frontmatter(top('title: Issue #12')).data.title, 'Issue #12');
+eq('a comment between two items is kept', setProperty(top('k:', '- a', '# why', '- b'), 'k', ['b', 'c']), top('k:', '# why', '- b', '- c'));
+eq('values that YAML would change are quoted', ['0612', '1e5', '1_000', 'yes', '12', '1.50', '2026-12-15', 'a, b', '[x]', '- a'].map(v => setProperty('', 'k', v).split('\n')[1].slice(3)), ['"0612"', '"1e5"', '"1_000"', '"yes"', '12', '"1.50"', '2026-12-15', '"a, b"', '"[x]"', '"- a"']);
+eq('three dashes in a line do not end the properties', frontmatter('---\ntitle: a ---\nb: 1\n---\nText').data, { title: 'a ---', b: '1' });
+eq('empty properties above a rule', [frontmatter('---\n---\na\n---\nb').length, setProperty('---\n---\na', 'k', 'v')], [8, '---\nk: v\n---\na']);
+eq('removing what is not there', [setProperty('---\n---\na', 'k', ''), setProperty('a', 'k', []), setProperty(top('a: 1'), 'b', '')], ['---\n---\na', 'a', top('a: 1')]);
+eq('mixed line ends are left alone', setProperty('---\r\na: 1\nb: 2\r\n---\nT\r\n', 'a', '3'), '---\r\na: 3\r\nb: 2\r\n---\nT\r\n');
+eq('the first of two lines with one name counts', [frontmatter(top('a: 1', 'a: 2')).data.a, setProperty(top('a: 1', 'a: 2'), 'a', '3')], ['1', top('a: 3', 'a: 2')]);
+eq('a new name for a property', [renameProperty(mixed, 'people', 'team'), renameProperty(mixed, 'people', 'due')], [mixed.replace('people:', 'team:'), mixed]);
+eq('names that can be written', ['  My: key # x', '- a', '"b"', 'Date d\'achat', '::'].map(cleanKey), ['My key x', 'a', 'b"', 'Date d\'achat', '']);
+eq('lists written short', [wordsIn('tags', 'a, b c'), wordsIn('aliases', 'Martin, Bob'), wordsIn('x', undefined)], [['a', 'b', 'c'], ['Martin, Bob'], []]);
+
+// Types and other names
+const people = new VaultIndex();
+people.set('Plan.md', top('type: Projet', 'people:', "  - '[[Marie]]'", '  - "[[Bob]]"', '# - "[[Nobody]]"', 'budget: 12'), 1);
+people.set('Team/Marie.md', top('type: person', 'aliases: [Mimi, "Dr M"]') + 'Knows Bob.', 1);
+people.set('Team/Robert Martin.md', top('type: personne', 'aliases: Bob'), 1);
+people.set('Soup.md', top('type: recette', 'time: 20', 'serves: 4') + 'See [[mimi]] and [[Bob|him]]. Mimi and dr m.', 1);
+people.set('Plain.md', top('type: note') + 'Mimi cooks.', 1);
+eq('a type in either language', ['Plan.md', 'Team/Marie.md', 'Soup.md', 'Plain.md'].map(p => typeOf(people.notes.get(p).meta.data)), [{ id: 'project', name: 'Project' }, { id: 'person', name: 'Person' }, { id: 'recette', name: 'Recette' }, null]);
+eq('types of the app, then of the vault', people.types().map(x => [x.id, x.word, x.count]), [['project', 'Projet', 1], ['person', 'person', 2], ['resource', 'resource', 0], ['concept', 'concept', 0], ['recette', 'recette', 1]]);
+eq('properties offered under a type', [fieldsOf('project', people.notes.values()), fieldsOf('recette', people.notes.values())], [['status', 'start', 'due', 'people', 'budget'], ['serves']]);
+eq('a link finds another name', [people.resolve('mimi'), people.resolve('Bob'), people.resolve('Nobody')], ['Team/Marie.md', 'Team/Robert Martin.md', null]);
+eq('a link in a property is a link', [people.outgoing('Plan.md').map(x => x.name), people.backlinks('Team/Marie.md').map(x => [x.name, x.prop]), people.unresolved('Plan.md')], [['Marie', 'Robert Martin'], [['Plan', 'people'], ['Soup', undefined]], []]);
+eq('other names are looked for in the text', [people.mentions('Team/Marie.md').map(m => m.path), people.mentions('Team/Robert Martin.md').map(m => m.path)], [['Plain.md'], ['Team/Marie.md']]);
+eq('a name wins over another name', (() => { people.set('Bob.md', 'x', 1); const to = people.resolve('Bob'); people.delete('Bob.md'); return [to, people.resolve('Bob')]; })(), ['Bob.md', 'Team/Robert Martin.md']);
+eq('links by another name stay when the note is renamed', people.relink('Team/Robert Martin.md', 'Team/Rob.md'), []);
+eq('a renamed note is followed in the properties', people.relink('Team/Marie.md', "Team/L'amie.md"), [{ path: 'Plan.md', content: people.notes.get('Plan.md').content.replace('[[Marie]]', "[[L''amie]]") }]);
+eq('and found again there', frontmatter(people.relink('Team/Marie.md', "Team/L'amie.md")[0].content).data.people, ["[[L'amie]]", '[[Bob]]']);
+{ const g = people.graph(); people.set('Team/Marie.md', top('type: person', 'aliases: [Mimi]'), 2); eq('a lost name is an unwritten note again', [people.graph() === g, people.resolve('Dr M')], [false, null]); }
+eq('what the vault holds', [people.values('people'), people.kindOf('people'), people.kindOf('zz'), people.keys()[0]], [['[[Bob]]', '[[Marie]]'], 'list', null, 'type']);
+
 const odd = '---\na: 1\n---\nx `code` [[L]] https://a.b/c\n```\ninside\n```\nend';
 eq('prose keeps positions', [prose(odd).length === odd.length, prose(odd).trim().replace(/\s+/g, ' ')], [true, 'x end']);
 eq('excerpt', excerpt('---\na: 1\n---\n# Plan\n\n- [ ] See [[Budget|the costs]] and **more**\n| a | b |\n|---|---|', 'Plan'), 'See the costs and more a b');
