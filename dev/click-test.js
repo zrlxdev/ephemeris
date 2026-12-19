@@ -98,10 +98,21 @@ export async function run() {
     await click(byText('dialog button', 'Refresh now'), 150); check('refresh', $('dialog').textContent.includes('Last refresh at')); await click($('.dialog-head button')); check('dialog closes', !dlg());
     check('status', $('#link-calendars').textContent === 'Calendars4 connected', $('#link-calendars').textContent);
   });
+  await step('calendar links come back with the network', async () => {
+    app.run('view.calendar'); await wait(120);
+    const banner = () => $('#view-calendar .banner'), notice = () => (banner().hidden ? null : banner());
+    window.mock.offline = true; window.mock.rounds = 0;
+    await Promise.all([app.cal.refreshFeeds(), app.cal.refreshFeeds()]); await wait(80);
+    check('two refreshes at once make one round', window.mock.rounds === app.cal.feeds.length, [window.mock.rounds, app.cal.feeds.length]);
+    check('without network the saved copy is shown and said', !!notice() && notice().textContent.includes('This Mac is offline.') && notice().textContent.includes('The last saved copy is shown.'), notice()?.textContent);
+    window.mock.offline = false; window.ephemeris.receive('online', ''); await wait(150);
+    check('when the Mac says the network is back, the message goes', !notice(), notice()?.textContent);
+  });
   await step('calendar view', async () => {
     app.run('view.calendar'); await wait(120); check('week shows events', all('.chip').length > 8); const t0 = $('.day-head').getAttribute('aria-label');
     await click(all('.cal-tools .icon')[1], 100); check('next week', $('.day-head').getAttribute('aria-label') !== t0); await click(byText('.cal-tools button', 'Today'), 100); check('today', $('.day-head').getAttribute('aria-label') === t0);
-    await click(byText('.cal-tools button', 'Month'), 100); check('month', !!$('.month') && all('.cell').length === 42); await click($('.more'), 120); check('more opens the week', !!$('.week'));
+    await click(byText('.cal-tools button', 'Month'), 100); check('month', !!$('.month') && all('.cell').length === 42); // A day holds a "more" button only when its events do not fit: the sample calendar has no daily event at the weekend.
+    if ($('.more')) { await click($('.more'), 120); check('more opens the week', !!$('.week')); } else { check('every day shows all its events', all('.cell').every(c => c.scrollHeight <= c.clientHeight + 1)); await click(byText('.cal-tools button', 'Week'), 120); check('back to the week', !!$('.week')); }
     app.days.pick(new Date()); await wait(100);
     await click(byText('.chip', 'Design review')); check('event dialog', dlg().textContent.includes('Room 4') && !dlg().querySelector('script') && dlg().textContent.includes('1. Map'));
     await click(byText('dialog button', 'Open example.com')); check('event link', window.opened.at(-1) === 'https://example.com/call');
@@ -150,7 +161,7 @@ export async function run() {
     const before = files.size, middle = id => { const r = b.cards.get(id).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
     b.whole(false); const k = b.cam.k, c = middle('n1'); await drag(stage, c, [c[0] + 100 * k, c[1] - 50 * k]); await wait(700); check('drag moves the card', node('n1').x === 100 && node('n1').y === -50, node('n1')); check('what another app wrote is kept', node('l1').kept === 'by another app' && saved().metadata.version === '1.0');
     b.undo(); await wait(700); check('undo gives the file back', node('n1').x === 0); b.redo(); await wait(700); check('redo', node('n1').x === 100); b.undo();
-    b.pick(['n1']); check('toolbar for a note', all('.picked button').map(x => x.textContent).join() === 'Open note,Connect,Colour,Take off', all('.picked button').map(x => x.textContent));
+    b.pick(['n1']); check('toolbar for a note', all('.picked button').map(x => x.textContent).join() === 'Open note,Connect,Colour,Duplicate,Take off', all('.picked button').map(x => x.textContent));
     const press = (el, key, more = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }));
     press(b.cards.get('n1'), 'ArrowRight'); await wait(700); check('arrow moves the card', node('n1').x === 10, node('n1').x);
     press(b.cards.get('n1'), 'c'); check('connect asks for a card', $('.picked').textContent.includes('Choose the card')); press(b.cards.get('x1'), 'Enter'); await wait(700); check('connect with the keyboard', saved().edges.some(e => e.fromNode === 'n1' && e.toNode === 'x1'));
@@ -177,6 +188,53 @@ export async function run() {
     const tile = byText('.column li', 'Budget'); await click($('.mini', tile)); await click(byText('.menu button', 'planning'), 900); check('status is written in the note', /^---\nstatus: planning\n---\n/.test(files.get('Projects/Budget.md').content), files.get('Projects/Budget.md').content.slice(0, 60)); check('the card changed column', $('.column').textContent.includes('Budget'));
     const d = new DataTransfer(); d.setData('application/x-ephemeris-file', 'Projects/Budget.md'); all('.column').at(-1).dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); await wait(900); check('dropping in the last column takes the status away', !files.get('Projects/Budget.md').content.includes('status'), files.get('Projects/Budget.md').content.slice(0, 60));
     await click(byText('.tile', 'Budget'), 100); check('card opens the note', !$('#view-notes').hidden && $('input.title').value === 'Budget');
+  });
+  await step('search', async () => {
+    await click($('#find')); fill($('.palette input'), 'old bricks');
+    check('the words found are marked', ['old', 'bricks'].every(w => all('.palette mark').some(m => m.textContent.toLowerCase() === w)), all('.palette mark').map(m => m.textContent));
+    fill($('.palette input'), '"old bricks"'); check('a phrase is marked whole', all('.palette mark').some(m => m.textContent.toLowerCase() === 'old bricks'), all('.palette mark').map(m => m.textContent));
+    check('a line says what can be written', $('.palette-help').textContent.includes('folder:') && $('.palette input').getAttribute('aria-describedby') === 'palette-help');
+    const tagged = [...app.index.notes.values()].filter(n => [...n.meta.tags].some(x => x.toLowerCase() === 'home')).map(n => n.name).sort();
+    fill($('.palette input'), '#home'); check('a tag finds every note that has it', !!byText('.palette .group', 'Notes that fit') && all('.palette [role=option]:not(.more) .result-name').map(x => x.textContent).sort().join() === tagged.join(), all('.palette .result-name').map(x => x.textContent));
+    const more = $('.palette [role=option].more'); check('and counts them', more?.textContent === `See all ${tagged.length} in the library`, more?.textContent);
+    await click(more, 120); check('all of them one click away, in the library', app.state.view === 'library' && $('#lib-text').value === '#home' && all('.lib-table tbody tr, .tile, .lib-tasks section').length >= 1 && $('.lib-head .hint').textContent.startsWith(`${tagged.length} of`), $('.lib-head .hint').textContent);
+    await click($('#find')); check('the search is kept for next time', !!byText('.palette .group', 'Recent searches') && !!byText('.palette [role=option]', '#home'));
+    await click(byText('.palette [role=option]', '#home')); check('and written again by a click, the box staying open', !!dlg() && $('.palette input').value === '#home');
+    fill($('.palette input'), '> new b'); check('> lists commands only', all('.palette .group').map(g => g.textContent).join() === 'Commands' && $('.result-name').textContent === 'New board', [all('.palette .group').map(g => g.textContent), $('.result-name')?.textContent]);
+    dlg().close(); await wait(40);
+    app.openLibrary({}); await click($('[data-mode=list]'), 80); fill($('#lib-text'), 'garden');
+    check('in the library, the best match comes first', $('.lib-table tbody .lib-name strong').textContent === 'Garden redesign' && app.library.sortField.hidden && $('.lib-head .hint').textContent.includes('Best match first'), $('.lib-head .hint').textContent);
+    fill($('#lib-text'), 'folder:projects -budget'); const names = all('.lib-table tbody .lib-name strong').map(x => x.textContent).sort();
+    const want = [...app.index.notes.values()].filter(n => n.folder === 'Projects' && !`${n.name}\n${n.content}`.toLowerCase().includes('budget')).map(n => n.name).sort();
+    check('a field, and a word left out', names.join() === want.join() && !names.includes('Budget'), [names, want]);
+    await click(byText('.lib-tools button', 'Clear filters'));
+  });
+  await step('tasks by date', async () => {
+    app.openTasks(); await wait(80); fill($('#lib-tasks-by'), 'date'); await wait(60);
+    check('tasks grouped by when they are due', all('.by-date h2').map(x => x.textContent).includes('No date'), all('.by-date h2').map(x => x.textContent));
+    const box = $('.by-date li input[type=checkbox]'), key = box.dataset.key, path = key.slice(0, key.lastIndexOf(' ')), line = +key.slice(key.lastIndexOf(' ') + 1), text = box.nextElementSibling.textContent;
+    const lineText = () => app.index.notes.get(path).content.split('\n')[line], ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, now = new Date();
+    const tomorrow = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), yesterday = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const under = (title) => all('.by-date section').find(s => s.querySelector('h2').textContent === title)?.textContent.includes(text);
+    await click(all('button', box.closest('li')).find(b => b.textContent === 'Date'), 120); check('a task can be given a date', $('#f-due')?.type === 'date');
+    fill($('#f-due'), tomorrow); await click($('button.primary', dlg()), 200);
+    check('the date is written in its line, as the Tasks plugin of Obsidian writes it', lineText().endsWith(` \u{1F4C5} ${tomorrow}`), lineText());
+    check('and the task is listed under Tomorrow', under('Tomorrow'));
+    const row = () => all('.by-date li').find(li => li.textContent.includes(text));
+    await click(all('button', row()).find(b => b.textContent === 'Change date'), 120); fill($('#f-due'), yesterday); await click($('button.primary', dlg()), 200);
+    check('a past day is late, and said so', under('Late') && !!$('.by-date h2.late') && lineText().endsWith(` \u{1F4C5} ${yesterday}`), lineText());
+    app.run('view.home'); await wait(200);
+    const home = () => all('.home-tasks li').find(li => li.textContent.includes(text));
+    check('home lists it among the tasks due', !!home() && !!$('.due.late', home()), $('.home-tasks')?.textContent);
+    const late = () => +all('.home-numbers li').find(li => li.textContent.includes('late tasks')).querySelector('strong').textContent;
+    check('home counts the late tasks', late() >= 1, late());
+    await click($('input[type=checkbox]', home()), 200); check('and ticks it in its note', /\[x\]/.test(lineText()), lineText());
+    await wait(900); check('which is saved in the file', files.get(path).content.split('\n')[line] === lineText(), files.get(path).content.split('\n')[line]);
+    const shown = all('.home-numbers strong').map(x => +x.textContent), notes = [...app.index.notes.values()].filter(n => !app.archived(n.path));
+    check('the numbers are counted from the vault', shown[0] === notes.length && shown[1] === app.index.boards.size && shown[3] === notes.reduce((n, x) => n + x.meta.todo, 0), shown);
+    await click(all('.home-numbers button')[0], 150); check('a number opens what it counts', app.state.view === 'library' && all('.lib-table tbody tr, .tile').length === notes.length);
+    app.run('view.home'); await wait(150); const last = $('.home-side .home-row span').textContent; await click($('.home-side .home-row'), 150); check('where you were opens the note', app.state.view === 'notes' && $('input.title').value === last, last);
+    app.run('view.home'); await wait(150); await click(byText('#view-home button', "Today's note"), 250); check("home opens today's note", /^Daily\//.test(app.state.current));
   });
   await step('panels', async () => { for (const id of ['files', 'side']) { const was = $(`#${id}`).hidden; await click($(`#toggle-${id}`)); check(`toggle ${id}`, $(`#${id}`).hidden === !was && $(`#toggle-${id}`).getAttribute('aria-expanded') === String(was)); await click($(`#toggle-${id}`)); } });
   await step('conflict', async () => {

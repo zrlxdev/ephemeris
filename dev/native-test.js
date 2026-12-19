@@ -13,7 +13,8 @@ const body = async () => { try {
   check('webgl sky', !!$('#view-map .sky').getContext('webgl'));
   check('setup is offered on the first start', !!$('dialog[open] .setup')); $('.dialog-head button').click();
   window.ephemeris.receive('command', 'view.notes'); await wait(200);
-  all('#tree .file').find(b => b.textContent === 'Long').click(); await wait(200);
+  // The tree draws only the rows on screen; the note is brought into view as a scroll would.
+  window.app.sidebar.tree.reveal('files:Work/Long.md'); all('#tree .file').find(b => b.textContent === 'Long').click(); await wait(200);
   all('.note-tools button').find(b => b.textContent === 'Write').click(); await wait(200);
   const t = $('.sheet textarea'), p = $('.sheet pre');
   for (const width of [900, 640, 1320]) { const s = $('.sheet'); s.style.width = `${width / 2}px`; await wait(60); check(`text and colours line up at ${width / 2}px`, Math.abs(t.scrollHeight - p.offsetHeight) <= 1, [t.scrollHeight, p.offsetHeight]); }
@@ -64,6 +65,41 @@ const body = async () => { try {
   app.setProperty('Home.md', 'aliases', ['Maison']); await wait(900); check('another name finds the note', app.index.resolve('maison') === 'Home.md'); app.setProperty('Home.md', 'aliases', []); await wait(900); check('and leaves no trace', (await file('Home.md')).startsWith('# Home'));
   const late = await call('note.write', { path: 'Boards/Plan.canvas', content: '{}', expected: 1 }); check('a board changed elsewhere is not overwritten', late.conflict === true && (await boards())[0].content !== '{}');
   await refuses('a board cannot leave the vault', 'note.create', { path: '../escape.canvas', content: '{}' }, 'cannot be used');
+
+  // Version 1.5: files from the Finder, the clipboard, thumbnails, and what a board may open. `finder` is a folder outside the vault.
+  {
+    const { problems, parseBoard } = await import(new URL('js/board.js', location.href).href);
+    const plan = () => parseBoard(window.app.index.boards.get('Boards/Plan.canvas').content), assets = async () => (await call('vault.scan', { known: '{}' })).assets;
+    window.app.openBoard('Boards/Plan.canvas'); await wait(500);
+    const stage = $('#view-boards .stage'), r = stage.getBoundingClientRect(), before = plan().nodes.length;
+    const aimed = await call('dev.drop', { files: [`${finder}/Quote.pdf`, `${finder}/photo.png`, `${finder}/Trip`], x: r.left + 200, y: r.top + 200 }); await wait(1200);
+    const got = plan().nodes.slice(before);
+    check('files dropped from the Finder are copied next to the board', aimed && (await assets()).includes('Boards/Quote.pdf') && (await assets()).includes('Boards/photo.png'), [aimed, await assets()]);
+    check('and become cards', got.map(n => n.file).join() === 'Boards/Quote.pdf,Boards/photo.png', got);
+    check('a folder is named and not copied', all('.toast').some(t => t.textContent.includes('Trip')) && !(await assets()).some(a => a.includes('Trip')), all('.toast').map(t => t.textContent));
+    const pdf = $('#view-boards .card.of-pdf img'); await pdf?.decode().catch(() => {});
+    check('a PDF shows its first page', pdf?.naturalWidth > 20 && pdf.src.startsWith('ephemeris://thumb/'), [pdf?.naturalWidth, pdf?.src]);
+    await call('dev.drop', { files: [`${finder}/Quote.pdf`], x: r.left + 300, y: r.top + 300 }); await wait(1000);
+    check('the same file dropped again is not copied twice', !(await assets()).some(a => a.startsWith('Boards/Quote 2')) && plan().nodes.at(-1).file === 'Boards/Quote.pdf', await assets());
+    stage.focus(); await wait(200);
+    const paste = async (what, label) => { const n = plan().nodes.length; await call('dev.clipboard', what); await call('dev.paste'); await wait(1200); const fresh = plan().nodes.slice(n); if (!fresh.length) out.push(`INFO nothing came of pasting ${label}`); return fresh; };
+    let fresh = await paste({ text: 'https://example.org/plants' }, 'an address');
+    check('⌘V of an address on a board makes a link card', fresh.length === 1 && fresh[0].type === 'link' && fresh[0].url === 'https://example.org/plants', fresh);
+    fresh = await paste({ picture: true }, 'a picture');
+    check('⌘V of a picture saves it in the vault', fresh.length === 1 && /^Boards\/Pasted picture .+\.png$/.test(fresh[0].file) && (await assets()).includes(fresh[0].file), fresh);
+    fresh = await paste({ files: [`${finder}/photo.png`] }, 'a file');
+    check('⌘V of a file copied in the Finder', fresh.length === 1 && fresh[0].file === 'Boards/photo.png', fresh);
+    const copied = fresh[0]?.id; window.app.boards.pick([copied]); stage.focus(); stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', metaKey: true, bubbles: true, cancelable: true })); await wait(500);
+    const clip = await call('dev.read-clipboard');
+    check('⌘C puts cards on the clipboard, and plain text for other apps', parseBoard(clip.cards).nodes.length === 1 && clip.text.includes('photo.png'), clip);
+    await call('dev.clipboard', {}); await call('board.copy', { cards: clip.cards, text: clip.text }); const n = plan().nodes.length; stage.focus(); await call('dev.paste'); await wait(1000);
+    check('and ⌘V brings them back as new cards', plan().nodes.length === n + 1 && plan().nodes.at(-1).id !== copied && plan().nodes.at(-1).file === 'Boards/photo.png', plan().nodes.slice(n));
+    check('the board file is still in the JSON Canvas format', problems(plan()).length === 0, problems(plan()));
+    check('only safe kinds of files open from a board', JSON.stringify(await call('dev.openable', { names: ['a.pdf', 'b.png', 'c.docx', 'd.command', 'e.app', 'f.html', 'g.svg', 'h.sh', 'i.webloc'] })) === '[true,true,true,false,false,false,false,false,false]', await call('dev.openable', { names: ['a.pdf', 'd.command'] }));
+    await refuses('a script on a board is not opened', 'board.open', { path: 'Boards/run.command' }, 'does not open');
+    const gone = await call('dev.fetch', { url: 'https://nothing.invalid/a.ics' });
+    check('a calendar link that cannot be reached is tried again soon', gone.retry === true && /nothing\.invalid|offline/.test(gone.error), gone);
+  }
   window.ephemeris.receive('command', 'view.notes'); await wait(200);
 
   await refuses('parent path', 'note.create', { path: '../escape.md', content: 'x' }, 'cannot be used');

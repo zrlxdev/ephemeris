@@ -24,7 +24,8 @@ export async function run() {
 
   await step('pages', async () => {
     check('four pages at the top', all('#tree .go').map(b => b.dataset.go).join() === 'home,today,tasks,boards', all('#tree .go').map(b => b.dataset.go));
-    await click($('#tree [data-go=home]')); check('home opens the note at the centre', app.state.current === 'Welcome.md' && $('#tree [data-go=home]').getAttribute('aria-current') === 'page', app.state.current);
+    await click($('#tree [data-go=home]')); check('home opens the home page', app.state.view === 'home' && $('#tree [data-go=home]').getAttribute('aria-current') === 'page', app.state.view);
+    await click(byText('#view-home button', 'Open the home note')); check('and its button the note at the centre', app.state.current === 'Welcome.md' && app.state.view === 'notes', app.state.current);
     await click($('#tree [data-go=boards]')); check('boards opens the list of boards', app.state.view === 'boards' && !app.state.board && !!$('#tree [data-go=boards][aria-current]'));
     await click($('#tree [data-go=today]'), 250); check("today opens today's note", /^Daily\//.test(app.state.current) && app.state.view === 'notes', app.state.current);
     app.openNote(garden); await wait(60);
@@ -44,6 +45,8 @@ export async function run() {
     await choose($('#tree [data-section=recent]'), 'Clear this list'); check('cleared', rows('recent').length === 0 && !!byText('#tree .hint', 'Files you open'));
   });
   await step('sections', async () => {
+    // Collections start closed while there is none, so that the files below stay on screen.
+    check('collections start closed', sidebar.shut.has('collections') && !!$('#tree [data-section=collections]'));
     await click($('#vault-menu')); await click(byText('.menu button', 'New section')); await click($('button.primary', dlg())); check('a section needs a name', $('.error', dlg()).textContent === 'Name is empty.', $('.error', dlg())?.textContent);
     fill($('#f-name'), 'Reading'); await click($('button.primary', dlg()), 120); const id = sidebar.lists().find(s => s.name === 'Reading')?.id; check('new section', !!id && !!byText('#tree .section', 'Reading'));
     await choose($(`#tree [data-in=files][data-path="${plants}"]`), 'Put in a section'); fill($('#f-section'), id); await click($('button.primary', dlg()), 120); check('a note put in it', rows(id).join() === plants, rows(id));
@@ -53,6 +56,27 @@ export async function run() {
     await choose($(`#tree [data-section=${id}]`), 'Remove the section'); check('asks before removing', dlg()?.textContent.includes('Its files stay')); await click($('button.primary', dlg()), 120); check('section removed, file kept', !sidebar.lists().some(s => s.id === id) && files.has(plants));
     await drop($('#tree [data-go=boards]'), $('#tree [data-go=home]')); check('pages change places', all('#tree .go').map(b => b.dataset.go).join() === 'boards,home,today,tasks', all('#tree .go').map(b => b.dataset.go)); check('first page cannot go up', sidebar.go[0] === 'boards');
     await click(more($('#tree [data-go=boards]'))); check('and its menu says so', byText('.menu button', 'Move up').disabled && !byText('.menu button', 'Move down').disabled); $('.menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(30);
+  });
+  await step('collections', async () => {
+    await click($('#tree [data-section=collections]'));
+    check('and open with a click', !sidebar.shut.has('collections'));
+    check('collections say how to fill them', !!byText('#tree .hint', 'Searches you keep'));
+    await choose($('#tree [data-section=collections]'), 'New collection'); await click($('button.primary', dlg())); check('a collection needs a name', $('.error', dlg()).textContent === 'Name is empty.', $('.error', dlg())?.textContent);
+    fill($('#f-name'), 'Planning'); fill($('#f-query'), 'status:planning'); await click($('button.primary', dlg()), 150);
+    const row = () => $('#tree [data-collection]');
+    check('a collection is listed with its count', $('span', row())?.textContent === 'Planning' && $('.badge', row()).textContent === '1' && $('.badge', row()).getAttribute('aria-label') === '1 note', row()?.textContent);
+    check('and opened in the library', app.state.view === 'library' && app.library.title.textContent === 'Planning' && all('#view-library .lib-name strong').map(x => x.textContent).join() === 'Garden redesign' && row().getAttribute('aria-current') === 'page');
+    await choose(row(), 'Change'); fill($('#f-query'), '#home'); await click($('button.primary', dlg()), 150); check('changed, and counted again', row().querySelector('.badge').textContent === '2', row()?.textContent);
+    app.openLibrary({ text: 'lavender' }); await wait(80);
+    check('a search can be kept from the library', !app.library.keepButton.hidden && app.library.changeButton.hidden);
+    await click(app.library.keepButton); check('with the words already written', $('#f-query').value === 'lavender'); fill($('#f-name'), 'Herbs'); await click($('button.primary', dlg()), 150);
+    check('and is then the collection on screen', app.library.title.textContent === 'Herbs' && app.library.keepButton.hidden && !app.library.changeButton.hidden && all('#tree [data-collection]').length === 2);
+    app.library.search.value = 'lavender thyme'; app.library.search.dispatchEvent(new Event('input', { bubbles: true })); await wait(80);
+    check('a changed search is no longer the collection', app.library.title.textContent === 'Library' && !app.library.keepButton.hidden);
+    for (const id of app.collections.list().map(c => c.id)) { await choose($(`#tree [data-collection=${id}]`), 'Remove the collection'); check('asks before removing a collection', dlg()?.textContent.includes('Its notes stay')); await click($('button.primary', dlg()), 120); }
+    check('removed, notes kept', !all('#tree [data-collection]').length && files.has('Projects/Garden redesign.md') && !!byText('#tree .hint', 'Searches you keep'));
+    await click($('#tree [data-section=collections]'));
+    app.openNote(garden); await wait(60);
   });
   await step('keyboard', async () => {
     const one = () => all('#tree button').filter(b => b.tabIndex === 0 && !b.matches('.row-more')); $('#tree [data-go=boards]').focus(); check('one row takes Tab', one().length === 1, one().length);

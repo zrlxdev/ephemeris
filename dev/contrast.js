@@ -59,7 +59,19 @@ export async function run() {
   app.openBoard(null); await wait(200); scan('boards, list'); app.openBoard('Boards/Garden ideas.canvas'); await wait(500); scan('board');
   for (const [id, what] of [['n1', 'note'], ['t1', 'written card'], ['x1', 'missing note']]) { app.boards.pick([id]); await wait(120); scan(`board, ${what} chosen`); }
   app.boards.pick([]); app.boards.zoom(0.3 / app.boards.cam.k); await wait(300); scan('board from afar');
+  // Version 1.5: shapes, a document, a link, a menu of a place, and the map.
+  for (const [shape, at] of [['diamond', [900, 0]], ['parallelogram', [900, 200]], ['circle', [1150, 0]]]) { app.boards.addShape(shape, at); await wait(60); document.activeElement.value = 'Decide'; document.activeElement.dispatchEvent(new Event('input')); app.boards.finish(); }
+  await app.boards.pasted({ files: ['Papers/quote.pdf'] }, [1150, 250]); app.boards.pick([]); app.boards.whole(false); await wait(300); scan('board, shapes and a document');
+  { const r = document.querySelector('#view-boards .stage').getBoundingClientRect(); document.querySelector('#view-boards .stage').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.bottom - 20 })); await wait(120); scan('board, menu of a place'); document.querySelector('.menu')?.remove(); }
+  app.boards.addLink(); await wait(200); scan('board, web link form'); document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  for (let i = 0; i < 4; i++) app.boards.undo();
   for (const mode of ['list', 'cards', 'status', 'tasks']) { app.openLibrary(); document.querySelector(`[data-mode=${mode}]`).click(); await wait(200); scan(`library, ${mode}`); }
+  // Tasks by date with one late and one for today, then the home page that lists them.
+  { const n = app.index.notes.get('Projects/Garden redesign.md'), d = new Date(), day = k => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + k); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    app.edit(n.path, n.content.replace('- [ ] Order seeds', `- [ ] Order seeds \u{1F4C5} ${day(-1)}`).replace('- [ ] Compare', `- [ ] Compare \u{1F4C5} ${day(0)}`)); }
+  app.openTasks(); app.library.settings.tasksBy = 'date'; app.library.render(); await wait(200); scan('tasks by date'); app.library.settings.tasksBy = 'note';
+  app.show('home'); await wait(400); scan('home');
+  app.find('garden'); await wait(200); scan('search with marked words'); document.querySelector('dialog.palette')?.close();
   app.library.only({ text: 'zzqq' }); app.library.render(); await wait(60); scan('tasks, nothing found'); app.library.notes(); app.library.render(); await wait(60); scan('library, nothing found'); app.library.only({}); app.library.render();
   app.run('view.calendar'); await wait(200);
   for (const b of document.querySelectorAll('#view-calendar button')) if (/^(month|mois)$/i.test(b.textContent.trim())) { b.click(); await wait(300); scan('month'); break; }

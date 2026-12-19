@@ -33,6 +33,9 @@ for (let i = 0; i < 5; i++) {
 out.push(`longest stop of the window during a rescan: ${middle(held).toFixed(1)} (worst ${Math.max(...held).toFixed(1)})`);
 await time('close and open a folder', 4, () => { document.querySelector('#tree .folder').click(); });
 await time('find a word', 5, () => { index.search('entry 99', 20); });
+await time('library, best match first', 5, () => { app.openLibrary({ text: 'entry 99 folder:research' }); });
+await time('home page', 5, async () => { app.show('home'); await app.home.render(); });
+app.show('notes');
 app.show('map'); await wait(400);
 await time('draw the galaxy', 7, () => { app.map.draw(true); });
 await wait(1500);

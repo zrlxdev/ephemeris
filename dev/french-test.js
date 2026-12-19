@@ -16,7 +16,7 @@ const SMALL = /\b(the|this|that|with|your|from|note is|and|notes? linked|links?|
 export async function run() {
   const stood = await steady(), { app } = window, left = new Map(), cut = new Map(), seen = new Set();
   // Names and texts that come from the sample notes, calendars and events, in English on purpose.
-  const own = text => [...app.index.notes.values(), ...app.index.boards.values()].some(n => text.includes(n.name)) || window.mock.events.some(e => text.includes(e.title)) || /Switch to English|^(Work|Family|Holidays|Projects|Daily|Guide|home|planning|iCloud|Google|My vault|Supplier|Before spring|needs|example\.com|Boards$)/.test(text);
+  const own = text => [...app.index.notes.values(), ...app.index.boards.values()].some(n => text.includes(n.name)) || window.mock.events.some(e => text.includes(e.title)) || /Switch to English|^(Work|Family|Holidays|Projects|Daily|Guide|home|planning|iCloud|Google|My vault|Supplier|Before spring|needs|example\.com|Boards$)/.test(text) || /^(Actions pour Boards|The disk is full\.)$/.test(text); // A folder name, and the stand-in's error that macOS gives in the user's language.
   const scan = place => {
     const texts = [];
     for (const el of all('body *')) {
@@ -49,6 +49,16 @@ export async function run() {
   for (const n of app.boards.board.nodes) { app.boards.pick([n.id]); await wait(90); scan(`carte ${n.type}`); }
   app.boards.pick(app.boards.board.nodes.map(n => n.id)); await wait(90); scan('plusieurs cartes'); app.boards.pick([]);
   app.boards.wire = 'e1'; app.boards.paint?.(); await wait(90); scan('liaison'); app.boards.wire = null;
+  // Version 1.5: the menus of a board, a shape, the map and the form for a web link.
+  const boardMenu = async (x, y, place) => { document.querySelector('#view-boards .stage').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })); await wait(90); scan(place); document.querySelector('.menu')?.remove(); };
+  const middle = id => { const r = document.querySelector(`#view-boards .card[data-id="${id}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  await boardMenu(...middle('t1'), 'menu d\'une carte'); await boardMenu(...middle('n1'), 'menu d\'une note');
+  { const r = document.querySelector('#view-boards .stage').getBoundingClientRect(); await boardMenu(r.left + 20, r.bottom - 20, 'menu d\'une place vide'); }
+  app.boards.pick(['n1', 'n2', 't1']); await wait(60); all('.picked button').find(b => b.textContent === 'Aligner')?.click(); await wait(90); scan('menu aligner'); document.querySelector('.menu')?.remove();
+  app.boards.pick(['t1']); await wait(60); all('.picked button').find(b => b.textContent === 'Forme')?.click(); await wait(90); scan('menu des formes'); document.querySelector('.menu')?.remove();
+  all('.board-tools button').find(b => b.textContent === 'Forme, lien, fichier')?.click(); await wait(90); scan('menu ajouter'); document.querySelector('.menu')?.remove();
+  app.boards.addLink(); await wait(200); scan('fenêtre lien web'); close(); app.boards.pick([]);
+  app.boards.addShape('diamond', [900, 0]); await wait(90); app.boards.finish(); await wait(90); scan('formes'); app.boards.undo();
   for (const mode of ['list', 'cards', 'status', 'tasks']) { app.openLibrary(); document.querySelector(`[data-mode=${mode}]`).click(); await wait(200); scan(`bibliothèque, ${mode}`); }
   app.library.only({ text: 'zzqq' }); app.library.render(); await wait(60); scan('tâches, rien'); app.library.notes(); app.library.render(); await wait(60); scan('bibliothèque, rien'); app.library.only({}); app.library.render();
   // Types and properties: each type, a menu, the windows, and the note page without its panel.
@@ -62,12 +72,18 @@ export async function run() {
   app.openNote(garden); app.panels.set('side', true); await wait(200);
   for (const id of ['object.new', 'note.type', 'find', 'shortcuts', 'calendars', 'event.new', 'folder.new', 'board.new', 'note.rename', 'note.move', 'note.board', 'note.status']) { app.run(id); await wait(350); scan(`fenêtre ${id}`); close(); await wait(60); }
   app.run('calendars'); await wait(200); for (const b of all('.setup .switch button')) { b.click(); await wait(60); scan(`réglages, ${b.textContent}`); } document.querySelector('.setup form button[type=submit]').click(); await wait(80); scan('réglages, adresse vide'); close();
-  app.run('find'); await wait(200); const q = document.querySelector('.palette input'); for (const v of ['garden', '#home', 'zzqq', 'statut']) { q.value = v; q.dispatchEvent(new Event('input')); await wait(60); scan(`recherche ${v}`); } close();
+  app.run('find'); await wait(200); const q = document.querySelector('.palette input'); for (const v of ['garden', '#home', 'zzqq', 'statut', '> tableau', '']) { q.value = v; q.dispatchEvent(new Event('input')); await wait(60); scan(`recherche ${v}`); } close();
+  // Home, collections and tasks by date.
+  app.show('home'); await wait(300); scan('accueil');
+  app.collections.edit(); await wait(120); scan('nouvelle collection'); document.querySelector('#f-name').value = 'Projets'; document.querySelector('#f-query').value = 'statut:planning'; document.querySelector('dialog[open] form').requestSubmit(); await wait(300); scan('collection');
+  app.show('home'); await wait(300); scan('accueil, une collection');
+  app.openTasks(); app.library.settings.tasksBy = 'date'; app.library.render(); await wait(120); scan('tâches par date'); all('.by-date li button').find(b => b.textContent === 'Date')?.click(); await wait(120); scan('date d\'une tâche'); close(); app.library.settings.tasksBy = 'note';
+  app.openLibrary({ text: 'garden' }); await wait(120); scan('bibliothèque, mots');
   for (const path of [garden, 'Boards/Garden ideas.canvas']) { const items = fileActions(app, path).filter(i => i !== '-').map(i => i.label); for (const l of items) if (sure.some(r => r.test(l))) left.set(l, 'menu'); }
   // The side bar, its menus and what they open.
   const press = async (el, ms = 200) => { el?.click(); await wait(ms); }, more = el => el.closest('.row').querySelector('.row-more'), shut = () => document.querySelector('.menu')?.remove();
   app.openNote(garden); app.panels.set('files', true); app.sidebar.render(); await wait(200); scan('barre latérale');
-  for (const s of ['[data-go=tasks]', '[data-section=files]', '[data-section=recent]', '[data-section=fav]', '.folder', '[data-in=files].file']) { const row = document.querySelector(`#tree ${s}`); if (!row) { left.set(`no row ${s}`, 'barre latérale'); continue; } await press(more(row)); scan(`menu ${s}`); shut(); }
+  for (const s of ['[data-go=tasks]', '[data-section=files]', '[data-section=recent]', '[data-section=fav]', '[data-section=collections]', '[data-collection]', '.folder', '[data-in=files].file']) { const row = document.querySelector(`#tree ${s}`); if (!row) { left.set(`no row ${s}`, 'barre latérale'); continue; } await press(more(row)); scan(`menu ${s}`); shut(); }
   await press(document.querySelector('#vault-menu')); scan('menu du coffre'); shut();
   await press(more(document.querySelector('#tree [data-in=files].file'))); await press(all('.menu button').find(b => b.textContent.startsWith('Mettre dans une section'))); scan('section'); close();
   app.run('section.new'); await wait(200); scan('nouvelle section'); close();
