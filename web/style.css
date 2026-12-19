@@ -150,7 +150,7 @@ dt { color: var(--dim); }
 .facts .swatch { margin-right: 8px; }
 .event-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; padding: 12px; background: var(--void); border-radius: 3px; }
 .palette { width: min(600px, calc(100vw - 24px)); margin-top: 11vh; max-height: 74vh; padding: 0; overflow: hidden; }
-.palette[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.palette[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .palette input { min-height: 54px; padding: 0 20px; font-size: var(--t-read); border: 0; border-bottom: 1px solid var(--edge); border-radius: 0; outline-offset: -2px; }
 .results { overflow: auto; padding: 6px 8px 12px; }
 .results .hint { padding: 12px; }
@@ -159,6 +159,10 @@ dt { color: var(--dim); }
 .results [aria-selected=true] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
 .result-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-text { grid-column: 1 / -1; color: var(--dim); font-size: var(--t-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The words that were asked for, in the warm wash the reader uses for ==marked== text, so a hit reads the same everywhere. */
+.results mark { background: var(--marked); color: var(--ink); border-radius: 2px; }
+.results [role=option].more { color: var(--aqua); }
+.palette-help { padding: 8px 20px; border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-fine); }
 
 /* Previous versions: the moments on the left, what would change on the right. */
 .versions:has(.version-list) { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; }
@@ -568,6 +572,33 @@ th { font-weight: 600; border-color: var(--edge); }
 .picked button:hover { background: var(--line); }
 .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 20px; }
 .board-tools .gap { flex: 1; }
+.board-tools button[aria-pressed=true] { box-shadow: inset 0 -2px var(--aqua); }
+/* Shapes: written cards drawn as a pill, a circle, a diamond or a slanted box, the text in the middle. */
+.card.shape .card-body { display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 12px 16px; -webkit-mask-image: none; mask-image: none; }
+.card.shape-pill { border-radius: 999px; }
+.card.shape-pill .card-body { padding-inline: 24px; }
+.card.shape-circle { border-radius: 50%; }
+.card.shape-circle .card-body { padding: 16%; }
+.card:is(.shape-diamond, .shape-parallelogram) { background: none; border-color: transparent; box-shadow: none; }
+.card:is(.shape-diamond, .shape-parallelogram):hover { border-color: transparent; }
+.card.shape-diamond .card-body { padding: 18% 22%; }
+.card.shape-parallelogram .card-body { padding: 12px 20%; }
+.card .outline { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.card .outline polygon { fill: var(--panel); stroke: var(--tone, var(--edge)); stroke-width: 1px; }
+.card:hover .outline polygon { stroke: var(--tone, var(--dim)); }
+.card.toned .outline polygon { stroke-width: 2px; }
+.card.shape .card-body textarea { background: transparent; text-align: center; }
+/* Documents: the picture of the first page, from the top. */
+.card:is(.of-pdf, .of-file) .card-body { padding: 2px 8px 8px; -webkit-mask-image: none; mask-image: none; }
+.card:is(.of-pdf, .of-file) .card-body img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: top; }
+.card.of-link .card-body p { overflow-wrap: anywhere; }
+/* The map of the board, bottom right of the stage: above the cards, under the selection bar. */
+.board-map { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: 200px; height: 130px; padding: 6px; background: color-mix(in srgb, var(--void) 88%, transparent); border: 1px solid var(--line); border-radius: 3px; cursor: pointer; touch-action: none; }
+.board-map svg { display: block; width: 100%; height: 100%; }
+.board-map .map-card { fill: var(--tone, var(--edge)); fill-opacity: .55; }
+.board-map .map-card.on { fill: var(--ink); fill-opacity: 1; }
+.board-map .map-group { fill: none; stroke: var(--tone, var(--line)); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.board-map .map-view { fill: var(--aqua-wash); stroke: var(--aqua); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .level { min-width: 46px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
 .board-list { max-width: 760px; margin: 0 auto; padding: 32px; height: 100%; overflow: auto; }
 .board-list header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
@@ -617,6 +648,38 @@ th { font-weight: 600; border-color: var(--edge); }
 label.task { flex: 1; display: flex; align-items: flex-start; gap: 12px; padding: 4px 0; overflow-wrap: anywhere; }
 label.task input { margin-top: 2px; }
 label.task.done span { color: var(--dim); text-decoration: line-through; }
+/* When a task is due: late in the warm alert colour, today in aqua, the rest quiet. */
+.due { flex: none; color: var(--dim); font-size: var(--t-fine); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.due.late, h2.late { color: var(--alert); }
+.due.today { color: var(--aqua); }
+button.note-of { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.by-date header h2 { font-size: var(--t-read); }
+
+/* Home: today on the left, where you were on the right. The dial is the one over the galaxy, so the day reads the same. */
+#view-home { overflow: auto; }
+.home { max-width: 1080px; padding: 24px 24px 48px; }
+.home-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.home-head h1 { font: 700 var(--t-page)/1.1 var(--plate); }
+.home-head .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; padding-top: 24px; }
+.home-main, .home-side { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.home h2 { margin-bottom: 12px; font: 600 var(--t-head)/1.2 var(--plate); }
+.home header { display: flex; align-items: baseline; gap: 12px; }
+.home-day { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: start; }
+.home-dial svg { width: 160px; height: 160px; }
+.home-events li button, .home-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 6px 8px; border: 0; background: none; text-align: left; }
+.home-events li button:hover, .home-row:hover { background: var(--panel); }
+.home-events span, .home-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-events small, .home-row small:not(.badge) { color: var(--dim); font-size: var(--t-fine); white-space: nowrap; }
+.home-list li { display: flex; align-items: center; gap: 12px; padding: 0 8px; border-radius: 3px; }
+.home-tasks .home-list li:hover { background: var(--panel); }
+.home-row { padding-inline: 0; }
+.home button.link { margin-top: 12px; }
+.home-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.home-numbers button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 12px; border-color: var(--line); background: var(--panel); text-align: left; }
+.home-numbers button:hover { border-color: var(--edge); }
+.home-numbers strong { font: 700 var(--t-large)/1 var(--plate); font-variant-numeric: tabular-nums; color: var(--bright); }
+.home-numbers span { color: var(--dim); font-size: var(--t-small); }
 
 /* Calendar */
 #view-calendar { display: flex; flex-direction: column; overflow: hidden; }
@@ -687,6 +750,7 @@ label.task.done span { color: var(--dim); text-decoration: line-through; }
 /* Beside an open details panel the properties are already there, where they can be changed. */
 @media (min-width: 981px) { .app:has(.side:not([hidden])) .reader .properties { display: none; } .app:has(.side:not([hidden])) .reader .properties + * { margin-top: 0; } }
 @media (max-width: 980px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
   .hud section { display: none; }
   .sky-next { display: none; }
   .side { position: absolute; z-index: 10; inset: 0 0 0 auto; background: var(--panel); }
@@ -697,6 +761,9 @@ label.task.done span { color: var(--dim); text-decoration: line-through; }
   #new-note { display: none; }
 }
 @media (max-width: 720px) {
+  .home { padding: 16px 12px 32px; }
+  .home-day { grid-template-columns: minmax(0, 1fr); }
+  .home-dial { justify-self: center; }
   .edge { display: none; }
   .files { position: absolute; z-index: 10; inset: 0 auto 0 0; width: min(300px, 86vw); background: var(--panel); }
   .side { width: min(320px, 90vw); }
@@ -715,6 +782,7 @@ label.task.done span { color: var(--dim); text-decoration: line-through; }
   .board-tools { gap: 4px; padding: 8px; }
   .board-tools button { padding-inline: 8px; }
   .board-tools .level { display: none; }
+  .board-map, .board-tools .map-toggle { display: none; }
   .hud { bottom: 64px; }
   .sky-tools { right: 4px; max-width: calc(100% - 8px); padding-left: 0; }
   .sky-tools button { padding-inline: 8px; }
