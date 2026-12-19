@@ -4,7 +4,7 @@ import { analyse, render, highlight, toggleTask, prose, excerpt, openTasks, plai
 import { cleanKey, frontmatter, renameProperty, setProperty, wordsIn } from '../web/js/properties.js';
 import { orbits, homeOf, rounds } from '../web/js/orbits.js';
 import { around } from '../web/js/graph.js';
-import { parseBoard, boardText, renameInBoard, bounds, fit, inside, freeSpot, touches, sides, wire } from '../web/js/board.js';
+import { parseBoard, boardText, renameInBoard, bounds, fit, inside, freeSpot, touches, sides, wire, SHAPES, shapeOf, setShape, webAddress, align, spread, layer, cardsOf, addCards, readCards, problems } from '../web/js/board.js';
 import { VaultIndex, fuzzy, cleanName } from '../web/js/vault-index.js';
 import { count, current, keys, known, missing, setKeys, setLanguage, t } from '../web/js/words.js';
 import { FR } from '../web/js/fr.js';
@@ -14,6 +14,8 @@ import { starter } from '../web/js/starter.js';
 import { fieldsOf, typeOf } from '../web/js/types.js';
 import { LAYOUTS, Forces, circle, tree } from '../web/js/layouts.js';
 import { addLink, unlink } from '../web/js/links.js';
+import { parseQuery, searchNotes, marks, folded as plainLetters } from '../web/js/search.js';
+import { dueIn, setDue, whenDue, byDate } from '../web/js/tasks.js';
 
 let passed = 0, failed = 0;
 const eq = (name, got, want) => {
@@ -114,6 +116,58 @@ const g = v.graph();
 eq('graph', [g.nodes.length, g.edges.length], [4, 2]);
 eq('search', v.search('CAF\u00c9')[0]?.line, 1);
 eq('fuzzy', [fuzzy('wp', 'work plan') > 0, fuzzy('zz', 'plan')], [true, -1]);
+
+// Search, version 1.5 of the plan's stage 5: everything found, ranked, with marks
+eq('query: words, phrase, left out, tag, fields', parseQuery('Plan "Road map" -draft #Work folder:Projects type:project status:"in progress" https://x.com/a -#old'),
+  { words: ['plan', 'https://x.com/a'], phrases: ['road map'], not: ['draft'], tags: ['work'], notTags: ['old'], fields: [{ key: 'folder', value: 'projects', not: false }, { key: 'type', value: 'project', not: false }, { key: 'status', value: 'in progress', not: false }] });
+eq('query: French words for fields', parseQuery('dossier:Travail statut:fait -est:tâche').fields, [{ key: 'folder', value: 'travail', not: false }, { key: 'status', value: 'fait', not: false }, { key: 'is', value: 'tache', not: true }]);
+eq('folded', plainLetters('Ré\u0301sumÉ'), 'resume');
+eq('marks with accents', marks('Un résumé, un Résumé', ['resume']), [[3, 9], [14, 20]]);
+eq('marks joined', marks('roadmap', ['road', 'adm']), [[0, 5]]);
+{
+  const s = new VaultIndex();
+  s.set('Work/Road map.md', '---\nstatus: doing\ntype: project\n---\n# Goals\nPlan the garden. #work/garden\n- [ ] call', 5 * 86400000);
+  s.set('Ideas.md', 'The road map is in Work. A map of roads.', 1 * 86400000);
+  s.set('Résumé.md', 'Draft of the résumé for the road trip.', 2 * 86400000);
+  s.set('Old.md', '---\naliases: [Map of roads]\n---\nnothing here', 3 * 86400000);
+  for (let i = 0; i < 45; i++) s.set(`Many/Note ${i}.md`, `filler word ${i}`, 0);
+  const now = 10 * 86400000, find = (q, o = {}) => searchNotes(s.notes.values(), q, { now, ...o });
+  eq('a name, then another name, before the text', find('road map').results.map(r => r.name), ['Road map', 'Old', 'Ideas']);
+  eq('every word, in any order', find('map road').total, 3);
+  eq('a phrase is kept whole', find('"map of roads"').results.map(r => r.name), ['Old', 'Ideas']);
+  eq('accents do not matter', find('resume').results[0].name, 'Résumé');
+  eq('a word left out', find('road -draft').results.map(r => r.name), ['Road map', 'Old', 'Ideas']);
+  eq('every note is found, not the first 20', find('filler').total, 45);
+  eq('and the limit only cuts what is shown', [find('filler', { limit: 5 }).results.length, find('filler', { limit: 5 }).total], [5, 45]);
+  eq('a tag finds its inner tags', find('#work').results.map(r => r.name), ['Road map']);
+  eq('fields alone', [find('type:project').total, find('folder:work').total, find('status:doing').total, find('is:task').total, find('-folder:many').total], [1, 1, 1, 1, 4]);
+  eq('a property that is not there', find('owner:sam').total, 0);
+  const r = find('garden').results[0];
+  eq('the line shown, without the properties', [r.line, r.text, r.marks], [5, 'Plan the garden. #work/garden', [[9, 15], [23, 29]]]);
+  eq('the name is marked too', find('map').results.find(x => x.name === 'Road map').nameMarks, [[5, 8]]);
+  s.set('Long.md', `${'a '.repeat(60)}target here`, 0);
+  const long = find('target').results[0];
+  eq('a long line is cut around the word', [long.text.startsWith('... '), long.text.slice(long.marks[0][0], long.marks[0][1])], [true, 'target']);
+  eq('nothing asked, nothing found', find('  ').total, 0);
+}
+
+// Dates of tasks, written as the Tasks plugin of Obsidian writes them
+eq('a date with the sign', dueIn('Call the shop \u{1F4C5} 2026-12-24 #work'), { text: 'Call the shop #work', due: '2026-12-24' });
+eq('a date as a field', dueIn('Pay [due:: 2027-01-05]'), { text: 'Pay', due: '2027-01-05' });
+eq('a day that does not exist is not a date', dueIn('Odd \u{1F4C5} 2026-02-30').due, null);
+eq('a date is written at the end', setDue('- [ ] Call the shop', '2026-12-24'), '- [ ] Call the shop \u{1F4C5} 2026-12-24');
+eq('changed where it is', setDue('- [ ] Call \u{1F4C5} 2026-12-24 #work', '2027-01-02'), '- [ ] Call \u{1F4C5} 2027-01-02 #work');
+eq('a field stays a field', setDue('- [ ] Pay [due:: 2027-01-05]', '2027-01-09'), '- [ ] Pay [due:: 2027-01-09]');
+eq('and goes away', [setDue('- [ ] Call \u{1F4C5} 2026-12-24 #work', null), setDue('- [ ] Pay [due:: 2027-01-05]', null)], ['- [ ] Call #work', '- [ ] Pay']);
+{
+  const today = new Date(2026, 11, 19);
+  eq('when a task is due', ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-26', '2026-12-27', null].map(d => whenDue(d, today)), ['late', 'today', 'tomorrow', 'week', 'later', 'none']);
+  const groups = byDate([{ name: 'B', line: 1, due: null }, { name: 'A', line: 2, due: '2027-03-01' }, { name: 'A', line: 0, due: '2026-12-01' }, { name: 'C', line: 0, due: '2026-12-19' }], today);
+  eq('tasks by date, soonest first', groups.map(([w, l]) => [w, l.map(x => x.name)]), [['late', ['A']], ['today', ['C']], ['later', ['A']], ['none', ['B']]]);
+  const n = new VaultIndex();
+  n.set('T.md', '- [ ] One \u{1F4C5} 2026-12-24\n- [x] Done \u{1F4C5} 2026-12-01\n- [ ] Two', 0);
+  eq('open tasks know their date', openTasks(n.notes.get('T.md')), [{ line: 0, text: 'One', due: '2026-12-24' }, { line: 2, text: 'Two', due: null }]);
+}
 eq('clean name', cleanName('../a:b/[c]'), 'a b c');
 
 // Around one note
@@ -209,6 +263,43 @@ eq('bounds', bounds(canvas.nodes), { x: 0, y: 0, width: 400, height: 100 });
 const cam = fit(bounds(canvas.nodes), 520, 400);
 eq('fit shows all, not larger than life', [cam.k, 0 * cam.k + cam.x, 400 * cam.k + cam.x], [1, 60, 460]);
 eq('cards inside a group', inside({ x: -10, y: -10, width: 200, height: 200 }, canvas.nodes).map(n => n.id), ['a']);
+// Boards: shapes, links, arranging, copies and the format
+const writ = (id, x, y, w = 100, h = 100, more = {}) => ({ id, type: 'text', text: id, x, y, width: w, height: h, ...more });
+const shaped = writ('s', 0, 0);
+setShape(shaped, 'diamond'); eq('a shape is written as Advanced Canvas writes it', [shaped.styleAttributes, shapeOf(shaped)], [{ shape: 'diamond' }, 'diamond']);
+shaped.styleAttributes.textAlign = 'center'; setShape(shaped, null); eq('taking the shape off keeps the other styles', shaped.styleAttributes, { textAlign: 'center' });
+setShape(shaped, 'circle'); delete shaped.styleAttributes.textAlign; setShape(shaped, null); eq('and leaves nothing when nothing else was there', 'styleAttributes' in shaped, false);
+eq('an unknown shape is an ordinary card', [shapeOf(writ('u', 0, 0, 1, 1, { styleAttributes: { shape: 'star' } })), shapeOf({ ...card('f', 0, 0), styleAttributes: { shape: 'pill' } })], [null, null]);
+eq('each shape has a size', Object.values(SHAPES).every(([w, h]) => w > 0 && h > 0 && w % 10 === 0 && h % 10 === 0), true);
+eq('web addresses', ['https://example.org/a b', ' http://example.org/x?y=1 ', 'example.org', 'javascript:alert(1)', 'https://', 'ftp://x.org', 'see https://x.org', 'https://user@evil.org'].map(webAddress), [null, 'http://example.org/x?y=1', null, null, null, null, null, null]);
+const row = () => [writ('a', 0, 0, 100, 60), writ('b', 210, 40, 60, 100), writ('c', 500, 15, 140, 80)];
+const lined = (how) => { const r = row(); align(r, how); return r.map(n => [n.x, n.y]); };
+eq('align left edges', lined('left'), [[0, 0], [0, 40], [0, 15]]);
+eq('align right edges', lined('right'), [[540, 0], [580, 40], [500, 15]]);
+eq('align centres', lined('centre'), [[270, 0], [290, 40], [250, 15]]);
+eq('align tops and bottoms', [lined('top').map(p => p[1]), lined('bottom').map(p => p[1])], [[0, 0, 0], [80, 40, 60]]);
+eq('align middles stay whole numbers', lined('middle').map(p => p[1]), [40, 20, 30]);
+const moves = align(row(), 'left'); eq('align tells how far each card moved', moves.map(([n, dx, dy]) => [n.id, dx, dy]), [['a', 0, 0], ['b', -210, 0], ['c', -500, 0]]);
+const across = [writ('a', 0, 0, 100), writ('c', 700, 0, 100), writ('b', 150, 0, 300)]; spread(across, 'x');
+eq('space evenly across', across.map(n => [n.id, n.x]), [['a', 0], ['c', 700], ['b', 250]]);
+const uneven = [writ('a', 0, 0, 100), writ('b', 120, 0, 100), writ('c', 700, 0, 100)]; spread(uneven, 'x');
+eq('space evenly: same gaps, ends stay', uneven.map(n => n.x), [0, 350, 700]);
+eq('two cards are not spread', spread([writ('a', 0, 0), writ('b', 9, 9)], 'y'), []);
+const stack = { nodes: [{ ...writ('g', 0, 0, 500, 500), type: 'group' }, writ('a', 10, 10), writ('b', 20, 20), writ('c', 30, 30)], edges: [] };
+layer(stack, new Set(['a']), true); eq('bring to front', stack.nodes.map(n => n.id), ['g', 'b', 'c', 'a']);
+layer(stack, new Set(['c', 'a']), false); eq('send to back stays above the groups', stack.nodes.map(n => n.id), ['g', 'c', 'a', 'b']);
+const plan = { nodes: [{ ...writ('g', 0, 0, 400, 300), type: 'group', label: 'G' }, writ('a', 10, 10), writ('b', 150, 10), writ('far', 900, 0)], edges: [{ id: 'ab', fromNode: 'a', toNode: 'b', toEnd: 'none' }, { id: 'af', fromNode: 'a', toNode: 'far' }] };
+const part = cardsOf(plan, new Set(['g']));
+eq('a copied group takes its cards and their connections', [part.nodes.map(n => n.id), part.edges.map(e => e.id)], [['g', 'a', 'b'], ['ab']]);
+let next = 0; const made = addCards(plan, part, 30, 30, () => `n${next++}`);
+eq('copies get new names and keep their connections', [made, plan.edges.at(-1)], [['n0', 'n1', 'n2'], { id: 'n3', fromNode: 'n1', toNode: 'n2', toEnd: 'none' }]);
+eq('copies are moved, groups first', [plan.nodes.map(n => n.id), plan.nodes[0].x, plan.nodes.at(-1).y], [['n0', 'g', 'a', 'b', 'far', 'n1', 'n2'], 30, 40]);
+eq('the originals are left alone', plan.nodes.find(n => n.id === 'a'), writ('a', 10, 10));
+eq('copied cards travel as text', readCards(boardText(part)).nodes.length, 3);
+eq('other text is not cards', [readCards('hello'), readCards('{"nodes":[]}'), readCards('[1]')], [null, null, null]);
+eq('the board is sound', problems(plan), []);
+eq('format problems are found', problems({ nodes: [writ('a', 0.5, 0), { ...writ('a', 0, 0), color: 'red' }, { id: 'x', type: 'shape', x: 0, y: 0, width: 1, height: 1 }, { ...card('f', 0, 0), file: 3 }], edges: [{ id: 'e', fromNode: 'a', toNode: 'gone', fromSide: 'middle' }] }),
+  ['a: a position or size is not a whole number', 'two cards named a', 'a: colour red', 'x: unknown type shape', 'f: no file', 'e: an end is missing', 'e: a side, end or colour is not in the format']);
 const spot = freeSpot(canvas.nodes, 50, 50, [100, 100]);
 eq('a new card covers nothing', canvas.nodes.some(n => touches(n, spot)), false);
 eq('closest sides', [sides(canvas.nodes[0], canvas.nodes[1]), sides(canvas.nodes[0], card('c', 0, 400))], [['right', 'left'], ['bottom', 'top']]);
@@ -264,7 +355,7 @@ eq('short unchanged parts are not', signs(folded(changes('1\n2\n3\n4', '1\n2\n3\
 // Open tasks: the same lines as the ones that are counted
 const chores = { content: '---\na: 1\n---\n- [ ] Call **Sam** about [[Budget|costs]]\n- [x] done\n```\n- [ ] not a task\n```\n  2. [ ] nested `code`\n- [ ]\n' };
 chores.meta = analyse(chores.content);
-eq('open tasks', openTasks(chores), [{ line: 3, text: 'Call Sam about costs' }, { line: 8, text: 'nested code' }]);
+eq('open tasks', openTasks(chores), [{ line: 3, text: 'Call Sam about costs', due: null }, { line: 8, text: 'nested code', due: null }]);
 eq('as many as counted', chores.meta.todo, 2);
 eq('a line without its signs', plain('a *small* **pond**, ![[plan.png]], [site](https://a.b) and 2 * 3 * 4'), 'a small pond, plan.png, site and 2 * 3 * 4');
 

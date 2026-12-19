@@ -15,7 +15,24 @@ chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.
 open(v + '/dot.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress((b'\0' + b'\xff\0\0' * 2) * 2)) + chunk(b'IEND', b''))
 PY
 ln -s "$WORK/elsewhere" "$V/outside"
-EPHEMERIS_CONFIG_DIR="$WORK/config" EPHEMERIS_VAULT="$V" EPHEMERIS_SCRIPT="$PWD/dev/native-test.js" EPHEMERIS_OUT="$WORK/result" build/dev/Ephemeris.app/Contents/MacOS/Ephemeris
+# Files a person could drop on a board: a document, a picture, a folder, and a script that a board must not open.
+mkdir -p "$V/Boards" "$WORK/finder/Trip"; printf '#!/bin/sh\necho no\n' > "$V/Boards/run.command"; chmod +x "$V/Boards/run.command"
+python3 - "$WORK/finder" "$V/dot.png" <<'PY2'
+import sys, shutil
+out, dot = sys.argv[1:]
+shutil.copy(dot, out + '/photo.png')
+page = b'BT /F1 48 Tf 72 700 Td (Quote) Tj ET'
+parts = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+         b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+         b'<< /Length %d >>\nstream\n' % len(page) + page + b'\nendstream', b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+body, offsets = b'%PDF-1.4\n', []
+for i, p in enumerate(parts, 1): offsets.append(len(body)); body += b'%d 0 obj\n' % i + p + b'\nendobj\n'
+xref = len(body)
+body += b'xref\n0 %d\n0000000000 65535 f \n' % (len(parts) + 1) + b''.join(b'%010d 00000 n \n' % o for o in offsets)
+body += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(parts) + 1, xref)
+open(out + '/Quote.pdf', 'wb').write(body)
+PY2
+EPHEMERIS_CONFIG_DIR="$WORK/config" EPHEMERIS_VAULT="$V" EPHEMERIS_FINDER="$WORK/finder" EPHEMERIS_SCRIPT="$PWD/dev/native-test.js" EPHEMERIS_OUT="$WORK/result" build/dev/Ephemeris.app/Contents/MacOS/Ephemeris
 cat "$WORK/result.txt"; echo
 ls "$WORK/elsewhere" | grep -q . && echo "FAIL a file escaped the vault"
 stat -f '%Sp %N' "$WORK/config/config.json"
