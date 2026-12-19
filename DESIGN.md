@@ -61,6 +61,14 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 3 (the reference moves all the time; Pause an
 | Cards drawn flat, with the border of the app | A board is a table to work on, so it has no sky. Six colours come from the format and only tint the border |
 | Selection bar always at the top of the board | What can be done is named in words, in one place, instead of hidden behind a right click |
 | Only names when a board is seen from afar | Small text would be grey noise; names keep a readable size |
+| Shapes stored as Advanced Canvas stores them | JSON Canvas has no shapes. Using the field of that Obsidian plugin (`styleAttributes.shape`) keeps them shapes there, and plain text cards everywhere else |
+| Four shapes only: pill, circle, diamond, parallelogram | The ones a flow chart needs: start and end, a point, a choice, what comes in or goes out |
+| Files brought to a board are copied next to it, in the vault | A card points at a file of the vault, so the board still works when the original is moved or deleted. A file that is already there and the same is reused |
+| ⌘V on a board reads, in order: cards, files, a picture, then text | What was copied last in Ephemeris wins, a screenshot does not become its file name, and an address on its own becomes a link card |
+| Only safe kinds of files open from a board | A board can come from someone else. Documents, pictures, sound, video and office files open; scripts, apps and web pages are shown in the Finder instead |
+| A map in the corner, hidden on small windows | Clicking it moves the view. It is not read aloud, since the keyboard already pans and zooms. A button and the menu of a place hide it |
+| ⌘D duplicates only on a board with cards chosen | Elsewhere ⌘D stays Today's note, so the shortcut people know does not change |
+| The right click repeats the selection bar | The bar keeps every action in words; the menu brings them to the pointer, and ⇧F10 to the keyboard |
 | Library: list, cards, status | Three questions: which one, what does it say, where does it stand. All read the same files; a status is a line in the note |
 | Side bar: pages, then sections | What one opens every day comes before the tree of folders. The order belongs to the user: drag, or ⌥↑ and ⌥↓ |
 | Favourites and own sections point at files | A note can be in several lists and stays in one folder. Removing it from a list never touches the file |
@@ -82,6 +90,12 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 3 (the reference moves all the time; Pause an
 | Own labels on controls, with the shortcut beside the name | The label of the system comes late, cannot show a shortcut and looks foreign here. A name that is cut off gets one too |
 | Panels as wide as the user wants, within limits | The page keeps at least 380 px. The edge also works with the arrow keys; a double click gives the usual width |
 | Lists draw only the rows on screen | Ten thousand notes must cost no more than fifty |
+| Home counts, it never says how you are doing | Each number is the vault as it is now and opens the notes it counts. No streaks or scores: a number with no question behind it is decoration |
+| One search language everywhere | The search box, the library and collections read the same words, in English or French, so what is learnt once works in three places |
+| Every note that fits is counted, twenty are shown | The rest is one click away in the library. A short list that hides the right note is worse than a long one |
+| A collection is a kept search, not a folder | Notes stay where they are and can be in many collections. Nothing is written in the vault |
+| Task dates as the Tasks plugin of Obsidian writes them | The line stays readable in any editor and in Obsidian itself. The app reads `[due:: ...]` too, and keeps the form it finds |
+| The Collections section starts closed | Three empty hints one under the other push the files out of sight. It opens by itself with the first collection |
 | No assistant, no sync, no shared editing | The app has no service behind it. A button for one would be a promise it cannot keep |
 | Motion | Orbits turn slowly, like planets, inner ones faster. They rest when paused, when another app is in front, and under reduced motion |
 
