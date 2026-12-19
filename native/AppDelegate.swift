@@ -17,7 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         #if DEV_TOOLS
         settings.userContentController.addUserScript(WKUserScript(source: "window.ephemerisTest = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #endif
-        webView = WKWebView(frame: .zero, configuration: settings)
+        let page = PageView(frame: .zero, configuration: settings)
+        page.bridge = bridge
+        webView = page
         webView.navigationDelegate = self
         webView.allowsMagnification = false
         webView.underPageBackgroundColor = Self.hull
@@ -156,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             system(say("Actual Size"), #selector(zoomReset), "0", target: self),
         ])
         _ = menu(say("Go"), [
-            page(say("Find Notes and Commands..."), "find", "k"), line(),
+            page(say("Find Notes and Commands..."), "find", "k"), page(say("Run a Command..."), "find.commands", "p", [.command, .shift]), page(say("Home"), "view.home", "h", [.command, .shift]), line(),
             page(say("Back"), "nav.back", Keys.sign("[")), page(say("Forward"), "nav.forward", Keys.sign("]")), line(),
             page(say("Explore Around This Note"), "note.around", "g", [.command, .shift]),
         ])

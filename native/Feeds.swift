@@ -1,10 +1,23 @@
-import Foundation
+import AppKit
+import Network
+import os
 
 /// Calendar links (iCal addresses). Read only. The last good copy is kept for offline use.
 final class Feeds {
     private let cache: URL
     private let session: URLSession
     private static let limit = 20 * 1024 * 1024
+    private let network = NWPathMonitor()
+    // Written by the network watcher, read by downloads away from the main thread.
+    private let reachable = OSAllocatedUnfairLock(initialState: true)
+    private var online: Bool { reachable.withLock { $0 } }
+    private var woke: NSObjectProtocol?
+
+    /// A network that is missing for a while, as when the Mac has just woken up. Worth trying again soon.
+    private struct Passing: LocalizedError {
+        let problem: Problem
+        var errorDescription: String? { problem.message }
+    }
 
     init(folder: URL) {
         cache = folder.appendingPathComponent("feeds", isDirectory: true)
@@ -30,9 +43,9 @@ final class Feeds {
         let data: Data, response: URLResponse
         do { (data, response) = try await session.data(from: url) } catch let error as URLError {
             switch error.code {
-            case .notConnectedToInternet, .networkConnectionLost: throw Problem("This Mac is offline.")
-            case .cannotFindHost, .dnsLookupFailed: throw Problem("No server answers at {0}.", url.host ?? url.absoluteString)
-            case .timedOut: throw Problem("The calendar server took too long to answer.")
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: throw Passing(problem: Problem("This Mac is offline."))
+            case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost: throw Passing(problem: Problem(online ? "No server answers at {0}." : "This Mac is offline.", url.host ?? url.absoluteString))
+            case .timedOut: throw Passing(problem: Problem("The calendar server took too long to answer."))
             default: throw Problem("The calendar could not be downloaded: {0}", error.localizedDescription)
             }
         }
@@ -52,13 +65,32 @@ final class Feeds {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file(id).path)
     }
 
+    /// Calls `back` when the Mac is on a network again, or has woken up, so that calendars do not wait for the next round.
+    func watch(_ back: @escaping () -> Void) {
+        network.pathUpdateHandler = { [weak self] path in
+            let now = path.status == .satisfied
+            guard let self else { return }
+            let was = self.reachable.withLock { old in defer { old = now }; return old }
+            if now && !was { DispatchQueue.main.async(execute: back) }
+        }
+        network.start(queue: DispatchQueue(label: "ephemeris.network"))
+        // The network often comes back a few seconds after the Mac wakes: if it is not there yet, the line above calls back.
+        woke = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self?.online == true { back() } }
+        }
+    }
+
     func refresh(_ feed: Feed) async -> [String: Any] {
         do {
-            let text = try await download(try Self.address(feed.url))
+            let url = try Self.address(feed.url)
+            let text: String
+            // A connection cut short is tried once more at once: it is often the network changing under it.
+            do { text = try await download(url) } catch is Passing where online { try await Task.sleep(for: .seconds(2)); text = try await download(url) }
             keep(text, for: feed.id)
             return ["text": text]
         } catch {
             var result: [String: Any] = ["error": error.localizedDescription]
+            if error is Passing { result["retry"] = true }
             if let saved = try? String(contentsOf: file(feed.id), encoding: .utf8) { result["text"] = saved }
             return result
         }

@@ -8,7 +8,7 @@ enum DevTools {
         let env = ProcessInfo.processInfo.environment
         guard let script = env["EPHEMERIS_SCRIPT"], let out = env["EPHEMERIS_OUT"], let code = try? String(contentsOfFile: script, encoding: .utf8) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            webView.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { result in
+            webView.callAsyncJavaScript(code, arguments: ["finder": env["EPHEMERIS_FINDER"] ?? ""], in: nil, in: .page) { result in
                 let report: String
                 switch result {
                 case .success(let value): report = value as? String ?? String(describing: value)

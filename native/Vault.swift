@@ -1,5 +1,6 @@
 import AppKit
 import CoreServices
+import UniformTypeIdentifiers
 
 /// File access, limited to one folder. Every path from the page is relative and checked here.
 final class Vault {
@@ -135,6 +136,74 @@ final class Vault {
         let target = try url(path)
         guard !fm.fileExists(atPath: target.path) else { throw Problem("A folder named {0} already exists here.", target.lastPathComponent) }
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
+    }
+
+    // --- Files brought onto a board ---
+
+    /// The path in the vault of a file that already lies in it, or nil.
+    func inside(_ file: URL) -> String? {
+        let real = file.resolvingSymlinksInPath().path
+        guard real.hasPrefix(realRoot + "/") else { return nil }
+        let path = String(real.dropFirst(realRoot.count + 1))
+        return (try? url(path)) != nil ? path : nil
+    }
+
+    /// Copies files from elsewhere into a folder of the vault and gives their paths there. A file already in the vault
+    /// stays where it is, and one with the same name and the same content is not copied twice. Folders are skipped.
+    func bring(_ files: [URL], into folder: String) throws -> [String: [String]] {
+        let (place, prefix) = try destination(folder)
+        var paths: [String] = [], skipped: [String] = []
+        for file in files {
+            var isFolder: ObjCBool = false
+            guard fm.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else { skipped.append(file.lastPathComponent); continue }
+            if let own = inside(file) { paths.append(own); continue }
+            let target = try free(file.lastPathComponent, in: place, same: file)
+            if !fm.fileExists(atPath: target.path) {
+                do { try fm.copyItem(at: file, to: target) } catch { throw Problem("{0} could not be copied into the vault.", file.lastPathComponent) }
+            }
+            paths.append(prefix + target.lastPathComponent)
+        }
+        return ["files": paths, "skipped": skipped]
+    }
+
+    /// Writes a picture from the clipboard into a folder of the vault.
+    func savePicture(_ png: Data, named name: String, into folder: String) throws -> [String: [String]] {
+        let (place, prefix) = try destination(folder), target = try free(name, in: place, same: nil)
+        try png.write(to: target, options: .withoutOverwriting)
+        return ["files": [prefix + target.lastPathComponent], "skipped": []]
+    }
+
+    /// The folder of the board, or the top of the vault when that folder has gone.
+    private func destination(_ folder: String) throws -> (URL, String) {
+        guard !folder.isEmpty else { return (root, "") }
+        let place = try url(folder)
+        var isFolder: ObjCBool = false
+        guard fm.fileExists(atPath: place.path, isDirectory: &isFolder), isFolder.boolValue else { return (root, "") }
+        return (place, folder + "/")
+    }
+
+    /// A name not taken yet in the folder: Plan.pdf, then Plan 2.pdf. The same file under the same name is used again.
+    private func free(_ name: String, in place: URL, same: URL?) throws -> URL {
+        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        var base = (clean as NSString).deletingPathExtension
+        let ext = (clean as NSString).pathExtension
+        // A name that starts with a dot would be hidden, and the app does not read hidden files.
+        if base.isEmpty || base.hasPrefix(".") { base = "File " + base.drop { $0 == "." } }
+        for n in 1...999 {
+            let candidate = place.appendingPathComponent((n == 1 ? base : "\(base) \(n)") + (ext.isEmpty ? "" : "." + ext))
+            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            if let same, fm.contentsEqual(atPath: same.path, andPath: candidate.path) { return candidate }
+        }
+        throw Problem("{0} already exists here.", clean)
+    }
+
+    /// Whether a card may open a file in its own app: documents, pictures, sound and video. Never a program, a script
+    /// or a page that would run code, since a board can come from someone else.
+    static func openable(_ file: URL) -> Bool {
+        guard let type = UTType(filenameExtension: file.pathExtension) else { return false }
+        let never: [UTType] = [.executable, .script, .sourceCode, .application, .bundle, .html, .svg, .xml, .webArchive, .aliasFile, .symbolicLink]
+        let fine: [UTType] = [.pdf, .image, .audiovisualContent, .presentation, .spreadsheet, .plainText, .rtf, .rtfd, .epub, .compositeContent]
+        return !never.contains(where: type.conforms) && fine.contains(where: type.conforms)
     }
 
     func watch(_ change: @escaping () -> Void) {

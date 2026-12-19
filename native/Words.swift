@@ -26,7 +26,7 @@ enum Words {
         "Edit": "Édition", "Undo": "Annuler", "Redo": "Rétablir", "Cut": "Couper", "Copy": "Copier", "Paste": "Coller", "Select All": "Tout sélectionner",
         "View": "Présentation", "Galaxy": "Galaxie", "Notes": "Notes", "Calendar": "Calendrier", "Boards": "Tableaux", "Library": "Bibliothèque", "Switch Between Read and Write": "Passer de la lecture à l'écriture",
         "Show or Hide Files": "Afficher ou masquer les fichiers", "Show or Hide Details": "Afficher ou masquer les détails", "Zoom In": "Zoom avant", "Zoom Out": "Zoom arrière", "Actual Size": "Taille réelle",
-        "Go": "Aller", "Find Notes and Commands...": "Rechercher des notes et des commandes...", "Back": "Retour", "Forward": "Suivant", "Explore Around This Note": "Explorer autour de cette note",
+        "Go": "Aller", "Find Notes and Commands...": "Rechercher des notes et des commandes...", "Run a Command...": "Lancer une commande...", "Home": "Accueil", "Back": "Retour", "Forward": "Suivant", "Explore Around This Note": "Explorer autour de cette note",
         "Window": "Fenêtre", "Minimize": "Placer dans le Dock", "Zoom": "Réduire/agrandir", "Enter Full Screen": "Activer le mode plein écran", "Help": "Aide", "Keyboard Shortcuts": "Raccourcis clavier",
         // Panels and the question before quitting
         "Choose a folder of Markdown notes. An Obsidian vault works as it is.": "Choisissez un dossier de notes Markdown. Un coffre Obsidian fonctionne tel quel.", "Open vault": "Ouvrir le coffre", "My vault": "Mon coffre", "Vault name:": "Nom du coffre :",
@@ -37,7 +37,10 @@ enum Words {
         "{0} already exists. Open it as a vault, or choose another name.": "{0} existe déjà. Ouvrez-le comme coffre, ou choisissez un autre nom.", "No vault is open.": "Aucun coffre n'est ouvert.",
         "The vault folder is missing: {0}": "Le dossier du coffre est introuvable : {0}", "This name cannot be used: {0}": "Ce nom ne peut pas être utilisé : {0}", "This file is outside the vault.": "Ce fichier est en dehors du coffre.", "Notes must end in .md and boards in .canvas": "Les notes doivent finir par .md et les tableaux par .canvas",
         "The vault folder cannot be read. Check its permissions in Finder.": "Le dossier du coffre ne peut pas être lu. Vérifiez ses autorisations dans le Finder.", "{0} already exists here.": "{0} existe déjà ici.", "{0} already exists there.": "{0} existe déjà à cet endroit.", "A folder named {0} already exists here.": "Un dossier nommé {0} existe déjà ici.",
-        "This version is no longer there.": "Cette version n'est plus là.", "This vault is no longer there.": "Ce coffre n'est plus là.",
+        "This version is no longer there.": "Cette version n'est plus là.",
+        "{0} could not be copied into the vault.": "{0} n'a pas pu être copié dans le coffre.", "Pasted picture {0}": "Image collée {0}",
+        "Choose pictures, PDF documents or other files. They are copied into the vault, next to the board.": "Choisissez des images, des documents PDF ou d'autres fichiers. Ils sont copiés dans le coffre, à côté du tableau.", "Add to the board": "Ajouter au tableau",
+        "{0} is not in the vault any more.": "{0} n'est plus dans le coffre.", "Ephemeris does not open this kind of file from a board. Show it in the Finder instead.": "Ephemeris n'ouvre pas ce genre de fichier depuis un tableau. Affichez-le plutôt dans le Finder.", "This vault is no longer there.": "Ce coffre n'est plus là.",
         // Calendars
         "Ephemeris has no access to your calendars.": "Ephemeris n'a pas accès à vos calendriers.", "This calendar is read only. Pick another one.": "Ce calendrier est en lecture seule. Choisissez-en un autre.", "The event must end after it starts.": "L'événement doit finir après son début.",
         "This is not a calendar address. It should start with https:// or webcal://": "Ce n'est pas une adresse de calendrier. Elle doit commencer par https:// ou webcal://", "Only secure addresses work here (https:// or webcal://).": "Seules les adresses sécurisées fonctionnent ici (https:// ou webcal://).",

@@ -12,6 +12,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var vaultProblem: String?
     /// Called after the language has changed, to write the menus again.
     var onLanguage: (() -> Void)?
+    /// Set by the page: the folder of the open board, where dropped and pasted files go, and whether ⌘V is for the board.
+    private(set) var boardFolder: String?
+    private(set) var boardPaste = false
+    static let cardsType = NSPasteboard.PasteboardType("local.ephemeris.cards")
+    #if DEV_TOOLS
+    // The tests use a clipboard of their own, so that they never touch the one of the person.
+    static var clipboard = NSPasteboard.general
+    #else
+    static let clipboard = NSPasteboard.general
+    #endif
 
     override init() {
         super.init()
@@ -24,10 +34,65 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             do { try open(URL(fileURLWithPath: path, isDirectory: true), remember: false) } catch { vaultProblem = error.localizedDescription }
         }
         calendars.watch { [weak self] in self?.send("calendars") }
+        feeds.watch { [weak self] in self?.send("online") }
     }
 
     func send(_ event: String, _ detail: String = "") {
         webView?.callAsyncJavaScript("window.ephemeris?.receive(event, detail)", arguments: ["event": event, "detail": detail], in: nil, in: .page)
+    }
+
+    private func send(_ event: String, json: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: json), let text = String(data: data, encoding: .utf8) else { return }
+        send(event, text)
+    }
+
+    /// Copies files into the vault away from the window, then tells the page what to show.
+    private func bring(_ event: String, _ extra: [String: Any], _ work: @escaping (Vault) throws -> [String: [String]]) {
+        guard let vault else { return }
+        disk.async {
+            let result = Result { try work(vault) }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let found): self.send(event, json: extra.merging(found) { a, _ in a })
+                case .failure(let error): self.send(event, json: extra.merging(["problem": error.localizedDescription]) { a, _ in a })
+                }
+            }
+        }
+    }
+
+    /// ⌘V on a board. Cards copied from a board come first, then files, then a picture, then text.
+    func pasteOnBoard() {
+        guard let folder = boardFolder else { return }
+        let clip = Self.clipboard
+        if let cards = clip.string(forType: Self.cardsType) { send("paste", json: ["cards": cards]); return }
+        if let files = clip.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+            bring("paste", [:]) { try $0.bring(files, into: folder) }
+            return
+        }
+        // A picture, unless the clipboard holds text first, as when a web page with pictures is copied.
+        let pictures: [NSPasteboard.PasteboardType] = [.png, .tiff, .init("public.jpeg"), .init("public.heic")]
+        let text = clip.string(forType: .string), first = clip.types?.first
+        if text == nil || pictures.contains(where: { $0 == first }), let png = picture(clip) {
+            let stamp = DateFormatter()
+            stamp.locale = Locale(identifier: "en_US_POSIX")
+            stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
+            let name = say("Pasted picture {0}", stamp.string(from: Date())) + ".png"
+            bring("paste", [:]) { try $0.savePicture(png, named: name, into: folder) }
+            return
+        }
+        if let text { send("paste", json: ["text": text]) }
+    }
+
+    private func picture(_ clip: NSPasteboard) -> Data? {
+        if let png = clip.data(forType: .png) { return png }
+        guard let image = NSImage(pasteboard: clip), let tiff = image.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+    }
+
+    /// Files dropped from the Finder on the window while a board is open.
+    func dropOnBoard(_ files: [URL], x: Double, y: Double) {
+        guard let folder = boardFolder else { return }
+        bring("drop", ["x": x, "y": y]) { try $0.bring(files, into: folder) }
     }
 
     private func open(_ folder: URL, remember: Bool) throws {
@@ -232,6 +297,30 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             answer(.success(NSApp.sendAction(#selector(NSText.paste(_:)), to: webView, from: nil)))
 
         #if DEV_TOOLS
+        case "dev.clipboard":
+            // A clipboard of the tests, filled with a picture, files or text.
+            let clip = NSPasteboard(name: .init("local.ephemeris.test"))
+            Self.clipboard = clip
+            clip.clearContents()
+            if let files = args["files"] as? [String] { clip.writeObjects(files.map { URL(fileURLWithPath: $0) as NSURL }) }
+            if args["picture"] as? Bool == true, let image = NSImage(size: NSSize(width: 4, height: 3), flipped: false, drawingHandler: { NSColor.systemTeal.setFill(); $0.fill(); return true }).tiffRepresentation { clip.setData(image, forType: .tiff) }
+            if let text = args["text"] as? String { clip.setString(text, forType: .string) }
+            answer(.success(clip.types?.map(\.rawValue) ?? []))
+        case "dev.paste":
+            // Edit > Paste, as the menu sends it.
+            answer(.success(NSApp.sendAction(#selector(NSText.paste(_:)), to: webView, from: nil)))
+        case "dev.drop":
+            // What the window does with files dropped from the Finder, without moving the real mouse.
+            dropOnBoard((args["files"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }, x: args["x"] as? Double ?? 0, y: args["y"] as? Double ?? 0)
+            answer(.success(boardFolder != nil))
+        case "dev.fetch":
+            // A calendar link that is not kept: what the page is told when it cannot be read.
+            let feed = Feed(id: "dev-not-kept", name: "", url: try text("url"), color: "")
+            Task { @MainActor in answer(.success(await self.feeds.refresh(feed))) }
+        case "dev.read-clipboard":
+            answer(.success(["cards": Self.clipboard.string(forType: Self.cardsType) ?? "", "text": Self.clipboard.string(forType: .string) ?? ""]))
+        case "dev.openable":
+            answer(.success((args["names"] as? [String] ?? []).map { Vault.openable(URL(fileURLWithPath: "/x/" + $0)) }))
         case "dev.menus":
             // Every menu as it is shown, with its keys.
             var lines: [String] = []
@@ -265,6 +354,34 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 answer(.success(NSApp.isActive))
             }
         #endif
+
+        case "board.target":
+            boardFolder = args["folder"] as? String
+            boardPaste = boardFolder != nil && args["paste"] as? Bool == true
+            answer(.success(true))
+        case "board.choose":
+            guard vault != nil else { throw Problem("No vault is open.") }
+            let folder = try text("folder"), panel = NSOpenPanel()
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = false
+            panel.message = say("Choose pictures, PDF documents or other files. They are copied into the vault, next to the board.")
+            panel.prompt = say("Add to the board")
+            guard panel.runModal() == .OK else { answer(.success(["cancelled": true])); return }
+            let files = panel.urls
+            try onDisk { try $0.bring(files, into: folder) }
+        case "board.open":
+            guard let vault else { throw Problem("No vault is open.") }
+            let file = try vault.url(try text("path"))
+            guard FileManager.default.fileExists(atPath: file.path) else { throw Problem("{0} is not in the vault any more.", file.lastPathComponent) }
+            guard Vault.openable(file) else { throw Problem("Ephemeris does not open this kind of file from a board. Show it in the Finder instead.") }
+            NSWorkspace.shared.open(file)
+            answer(.success(true))
+        case "board.copy":
+            let clip = Self.clipboard
+            clip.clearContents()
+            clip.setString(try text("cards"), forType: Self.cardsType)
+            clip.setString(try text("text"), forType: .string)
+            answer(.success(true))
 
         case "open.url":
             guard let url = URL(string: try text("url")), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { throw Problem("This link cannot be opened.") }
