@@ -15,3 +15,5 @@ export async function call(action, args = {}) {
 }
 
 export const assetUrl = path => (isNative ? `ephemeris://vault/${path.split('/').map(encodeURIComponent).join('/')}` : null);
+// A picture of the first page of a document, made by Quick Look on the Mac.
+export const thumbUrl = path => (isNative ? `ephemeris://thumb/${path.split('/').map(encodeURIComponent).join('/')}` : null);

@@ -10,6 +10,8 @@ import { NotesView } from './notes-view.js';
 import { GalaxyView } from './galaxy-view.js';
 import { CalendarView } from './calendar-view.js';
 import { BoardsView } from './boards-view.js';
+import { HomeView } from './home-view.js';
+import { Collections } from './collections.js';
 import { LibraryView } from './library-view.js';
 import { Days } from './days.js';
 import { Details } from './details.js';
@@ -25,7 +27,7 @@ import { typeOf } from './types.js';
 import { current, keys, t } from './words.js';
 import { addDays, prefs as datePrefs, sameDay, startOfDay, time, until } from './dates.js';
 
-const VIEWS = { map: t('Galaxy'), notes: t('Notes'), calendar: t('Calendar'), boards: t('Boards'), library: t('Library') };
+const VIEWS = { home: t('Home'), map: t('Galaxy'), notes: t('Notes'), calendar: t('Calendar'), boards: t('Boards'), library: t('Library') };
 
 class App extends Files {
   cal = new Calendars();
@@ -49,9 +51,11 @@ class App extends Files {
     this.calendar = new CalendarView(this);
     this.boards = new BoardsView(this);
     this.library = new LibraryView(this);
+    this.collections = new Collections(this);
+    this.home = new HomeView(this);
     if (boot.prefs.calendarMode === 'month') this.calendar.mode = 'month';
     this.#wire();
-    this.cal.addEventListener('change', () => { this.calendar.render(); this.details.render(); this.renderCalendarState(); this.renderNext(); });
+    this.cal.addEventListener('change', () => { this.calendar.render(); this.details.render(); this.renderCalendarState(); this.renderNext(); this.home.render(); });
     this.cal.start(boot).catch(e => toast(e.message, 'bad'));
     if (boot.vault) await this.enter(boot.vault); else startPage(this, boot.vaultProblem);
     setInterval(() => this.tick(), 20000);
@@ -116,6 +120,7 @@ class App extends Files {
     $('#view-menu').textContent = VIEWS.map;
     this.state.view = 'map';
     for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = true;
+    this.boards.target();
     // Nothing to list yet, so no panel stands beside or over this page.
     for (const id of ['files', 'side']) this.panels.set(id, false);
     $('#reading').replaceChildren(...content);
@@ -123,7 +128,7 @@ class App extends Files {
   }
 
   // Draws everything that shows notes. The galaxy comes before the panel, which lists its stars.
-  refresh() { this.map.refresh(); this.sidebar.render(); this.details.render(); this.calendar.render(); this.boards.paint(); this.library.render(); this.renderTrail(); }
+  refresh() { this.map.refresh(); this.sidebar.render(); this.details.render(); this.calendar.render(); this.boards.paint(); this.library.render(); this.home.render(); this.renderTrail(); }
 
   // What the reader needs to draw a note: how its links and images resolve.
   reading(path) {
@@ -154,6 +159,7 @@ class App extends Files {
     this.savePref('view', view);
     this.panels.apply();
     for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = v !== view;
+    this.boards.target();
     $('#view-menu').textContent = VIEWS[view];
     // The library has no details of its own: its rows already say everything.
     $('#toggle-side').hidden = view === 'library';
@@ -162,6 +168,7 @@ class App extends Files {
     if (view === 'calendar') this.calendar.render();
     if (view === 'boards') this.boards.load();
     if (view === 'library') this.library.render();
+    if (view === 'home') this.home.render();
     if (!quiet) this.#visit(view, view === 'notes' ? this.state.current : view === 'boards' ? this.state.board : view === 'map' ? this.map.centre : null);
     this.sidebar.render();
     this.details.render();
@@ -364,7 +371,10 @@ class App extends Files {
   receive(event, detail) {
     if (event === 'vault' && !$('#app').hidden) this.scan();
     else if (event === 'calendars') this.cal.loadMac().catch(() => {});
+    else if (event === 'online') this.cal.refreshFeeds();
     else if (event === 'command') this.run(detail);
+    else if (event === 'paste') this.boards.pasted(JSON.parse(detail));
+    else if (event === 'drop') this.boards.dropped(JSON.parse(detail));
   }
 }
 

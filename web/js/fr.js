@@ -149,7 +149,7 @@ export const FR = {
   'No boards yet': 'Aucun tableau pour l\'instant', 'A board is a free space to lay out your notes, join them with arrows and group them. Cards show the real notes: moving one never changes or copies it.': 'Un tableau est un espace libre où disposer vos notes, les relier par des flèches et les grouper. Les cartes montrent les vraies notes : en déplacer une ne la modifie pas et ne la copie pas.',
   'edited just now': 'modifié à l\'instant', 'edited {0} ago': 'modifié il y a {0}', 'edited in {0}': 'modifié en {0}', 'Cannot be read': 'Illisible', 'This board cannot be read.': 'Ce tableau est illisible.',
   'This file is not a board that Ephemeris can read. It is left as it is.': 'Ce fichier n\'est pas un tableau qu\'Ephemeris sait lire. Il est laissé tel quel.',
-  'This board is empty. Add a note below, drag one from the file list, or double click anywhere to write.': 'Ce tableau est vide. Ajoutez une note ci-dessous, faites-en glisser une depuis la liste des fichiers, ou double-cliquez n\'importe où pour écrire.',
+  'This board is empty. Add a note below, drag one from the file list or a file from the Finder, or double click anywhere to write.': 'Ce tableau est vide. Ajoutez une note ci-dessous, faites-en glisser une depuis la liste des fichiers ou un fichier depuis le Finder, ou double-cliquez n\'importe où pour écrire.',
   'Board. Tab goes from card to card, arrow keys move the view, plus and minus zoom, 0 shows everything.': 'Tableau. Tab passe d\'une carte à l\'autre, les flèches déplacent la vue, plus et moins changent le zoom, 0 montre tout.',
   'Selection': 'Sélection', 'Undo': 'Annuler', 'Redo': 'Rétablir', 'Add note': 'Ajouter une note', 'Write a card': 'Écrire une carte', 'Add a note to the board': 'Ajouter une note au tableau',
   'Zoom in': 'Zoom avant', 'Zoom out': 'Zoom arrière', 'Fit': 'Ajuster',
@@ -181,13 +181,13 @@ export const FR = {
   'Most linked': 'Les plus liées', 'No star matches.': 'Aucune étoile ne correspond.', 'Bold, italic, link while writing': 'Gras, italique, lien en écrivant', 'Nest a list item': 'Décaler un élément de liste',
 
   // Library
-  'Words in the name': 'Mots du nom', 'Sort by': 'Trier par', 'Columns': 'Colonnes', 'Show the notes as': 'Afficher les notes en', 'List': 'Liste', 'Last edited': 'Dernière modification', 'Most open tasks': 'Plus de tâches ouvertes', 'Edited': 'Modifiée', 'Links': 'Liens', 'Tags': 'Étiquettes',
+  'Sort by': 'Trier par', 'Columns': 'Colonnes', 'Show the notes as': 'Afficher les notes en', 'List': 'Liste', 'Last edited': 'Dernière modification', 'Most open tasks': 'Plus de tâches ouvertes', 'Edited': 'Modifiée', 'Links': 'Liens', 'Tags': 'Étiquettes',
   'Every folder': 'Tous les dossiers', 'Every tag': 'Toutes les étiquettes', '{0} of {1}': '{0} sur {1}', 'Show {0} more': 'En montrer {0} de plus', 'Show every note': 'Montrer toutes les notes', 'No note matches': 'Aucune note ne correspond', 'Nothing fits these filters together.': 'Rien ne répond à ces filtres réunis.', 'Notes you write appear here.': 'Les notes que vous écrivez apparaissent ici.', 'Empty note': 'Note vide',
   '{0} to do': '{0} à faire', 'No {0}': 'Sans {0}', 'Change the {0} of {1}': 'Changer la propriété {0} de {1}', 'Another one...': 'Autre...', 'Drop a note here.': 'Déposez une note ici.', '{0} more. Use the filters to narrow the list.': '{0} de plus. Utilisez les filtres pour réduire la liste.',
   'No note has a {0} yet. Use Move on a card to give it one: each value becomes a column.': 'Aucune note n\'a encore de propriété {0}. Utilisez Déplacer sur une carte pour lui en donner une : chaque valeur devient une colonne.',
 
   // Search
-  'Find notes and commands': 'Rechercher des notes et des commandes', 'Note name, words, #tag or command': 'Nom de note, mots, #étiquette ou commande', 'Note name, words or #tag': 'Nom de note, mots ou #étiquette', 'Results': 'Résultats', 'Recent': 'Récents', 'Commands': 'Commandes', 'Notes with this tag': 'Notes avec cette étiquette', 'In the text': 'Dans le texte', 'Create': 'Créer', 'New note "{0}"': 'Nouvelle note « {0} »', 'Nothing matches "{0}".': 'Rien ne correspond à « {0} ».',
+  'Find notes and commands': 'Rechercher des notes et des commandes', 'Note name, words, #tag or command': 'Nom de note, mots, #étiquette ou commande', 'Note name, words or #tag': 'Nom de note, mots ou #étiquette', 'Results': 'Résultats', 'Recent': 'Récents', 'Commands': 'Commandes', 'In the text': 'Dans le texte', 'Create': 'Créer', 'New note "{0}"': 'Nouvelle note « {0} »', 'Nothing matches "{0}".': 'Rien ne correspond à « {0} ».',
 
   // Side bar, favourites and sections
   '#open task': 'tâche ouverte|tâches ouvertes', '#line': 'ligne|lignes', '#connection': 'liaison|liaisons',
@@ -245,4 +245,36 @@ export const FR = {
   'Not written yet. Other notes link to it.': 'Pas encore écrite. D\'autres notes y renvoient.', 'Link to another note...': 'Lier à une autre note...', 'Remove a link...': 'Retirer un lien...',
   'Let it move again': 'La libérer', 'Keep it where it is': 'La garder à cette place', 'Let every star move again': 'Libérer toutes les étoiles',
   'Neither note is written yet. Write one of them first.': 'Aucune des deux notes n\'est encore écrite. Écrivez d\'abord l\'une d\'elles.', 'Let go over another star to link the two notes.': 'Relâchez sur une autre étoile pour lier les deux notes.',
+  // Boards, version 1.5
+  'PDF document': 'document PDF', 'Pill': 'Pilule', 'Diamond': 'Losange', 'Parallelogram': 'Parallélogramme', 'Rectangle': 'Rectangle', 'Shape': 'Forme', 'Shape...': 'Forme...',
+  'Align left edges': 'Aligner à gauche', 'Align centres': 'Centrer horizontalement', 'Align right edges': 'Aligner à droite', 'Align top edges': 'Aligner en haut', 'Align middles': 'Centrer verticalement', 'Align bottom edges': 'Aligner en bas',
+  'Align': 'Aligner', 'Align...': 'Aligner...', 'Space evenly across': 'Répartir horizontalement', 'Space evenly down': 'Répartir verticalement',
+  'On a board: duplicate': 'Sur un tableau : dupliquer', '⌘D, or ⌥ drag': '⌘D, ou glisser avec ⌥', 'On a board: copy, cut, paste': 'Sur un tableau : copier, couper, coller', 'On a board: more actions': 'Sur un tableau : plus d\'actions',
+  'Shape, link, file': 'Forme, lien, fichier', 'Map': 'Mini-carte', 'A small map of the whole board, in the corner': 'Une petite carte de tout le tableau, dans le coin', 'Hide the map': 'Masquer la mini-carte', 'Show the map': 'Afficher la mini-carte',
+  'Add a web link': 'Ajouter un lien web', 'Web address': 'Adresse web', 'This is not a web address. It starts with https:// and has no spaces.': 'Ce n\'est pas une adresse web. Elle commence par https:// et n\'a pas d\'espace.',
+  'Folders are not added to a board: {0}': 'Les dossiers ne sont pas ajoutés à un tableau : {0}', 'Duplicate': 'Dupliquer', 'Copy': 'Copier', 'Select all': 'Tout sélectionner',
+  'Add a shape...': 'Ajouter une forme...', 'Add a web link...': 'Ajouter un lien web...', 'Add pictures or files...': 'Ajouter des images ou des fichiers...', 'Add a note here...': 'Ajouter une note ici...', 'Write a card here': 'Écrire une carte ici',
+  'Colour...': 'Couleur...', 'Bring to front': 'Mettre au premier plan', 'Send to back': 'Mettre à l\'arrière-plan',
+  // Search, collections, tasks by date, home
+  'Change the collection': 'Modifier la collection', 'New collection': 'Nouvelle collection', 'New collection...': 'Nouvelle collection...', 'Notes that fit': 'Notes qui correspondent',
+  'Words, "a phrase", -left out, #tag, folder:, type:, status:, is:task': 'Mots, "une expression", -exclu, #étiquette, dossier:, type:, statut:, est:tâche',
+  'Show them as': 'Les afficher en', 'Write what the notes have in common, such as type:project or #idea.': 'Écrivez ce que les notes ont en commun, par exemple type:projet ou #idée.',
+  'A collection is already called "{0}".': 'Une collection s\'appelle déjà « {0} ».', 'Remove the collection "{0}"?': 'Retirer la collection « {0} » ?',
+  'Only the collection goes away. Its notes stay in the vault.': 'Seule la collection disparaît. Ses notes restent dans le coffre.', 'Remove the collection': 'Retirer la collection',
+  'Show home': 'Afficher l\'accueil', 'Run a command': 'Lancer une commande', 'Change...': 'Modifier...',
+  'The calendars could not be read.': 'Les calendriers n\'ont pas pu être lus.', 'No calendar is connected yet.': 'Aucun calendrier n\'est encore connecté.',
+  'Tasks due soon': 'Tâches à faire bientôt', 'No task is due this week. Give a task a date in the library, or write 📅 and a date after it.': 'Aucune tâche à faire cette semaine. Donnez une date à une tâche dans la bibliothèque, ou écrivez 📅 et une date après elle.',
+  'No open task. In a note, start a line with - [ ] to make one.': 'Aucune tâche ouverte. Dans une note, commencez une ligne par - [ ] pour en créer une.', 'All open tasks by date ({0})': 'Toutes les tâches ouvertes par date ({0})',
+  'Where you were': 'Là où vous en étiez', 'Searches you keep appear here.': 'Les recherches que vous gardez apparaissent ici.', 'Collections': 'Collections', 'collection': 'collection',
+  'Keep a search here, such as type:project status:doing, to find its notes again.': 'Gardez ici une recherche, par exemple type:projet statut:"en cours", pour retrouver ses notes.',
+  'notes': 'notes', 'boards': 'tableaux', 'links between notes': 'liens entre notes', 'open tasks': 'tâches ouvertes', 'late tasks': 'tâches en retard', 'notes changed in 7 days': 'notes modifiées en 7 jours', 'In this vault': 'Dans ce coffre',
+  'Tomorrow': 'Demain', 'Words, #tag, folder:, type:': 'Mots, #étiquette, dossier:, type:', 'Save as collection': 'Garder comme collection', 'By note': 'Par note', 'By date': 'Par date',
+  'Best match first.': 'Les plus pertinentes d\'abord.', 'Change date': 'Changer la date', 'Date of the task "{0}"': 'Date de la tâche « {0} »', 'Late': 'En retard', 'In the next 7 days': 'Dans les 7 jours',
+  'Later': 'Plus tard', 'No date': 'Sans date', 'Date of the task': 'Date de la tâche', 'Due on': 'À faire le', 'Leave it empty to take the date away.': 'Laissez vide pour retirer la date.',
+  'This note is not in the vault any more.': 'Cette note n\'est plus dans le coffre.',
+  '"a phrase", -left out, #tag, folder:, type:': '"une expression", -exclu, #étiquette, dossier:, type:',
+  '"a phrase", -left out, #tag, folder:, type:, status:, is:task. Start with > for commands.': '"une expression", -exclu, #étiquette, dossier:, type:, statut:, est:tâche. Commencez par > pour les commandes.',
+  'Board: add a note': 'Tableau : ajouter une note', 'Board: write a card': 'Tableau : écrire une carte', 'Board: add a shape': 'Tableau : ajouter une forme', 'Board: add a web link': 'Tableau : ajouter un lien web',
+  'Board: add pictures or files': 'Tableau : ajouter des images ou des fichiers', 'Board: select every card': 'Tableau : sélectionner toutes les cartes', 'Board: show the whole board': 'Tableau : afficher tout le tableau', 'Board: show or hide the map': 'Tableau : afficher ou masquer la mini-carte',
+  'Recent searches': 'Recherches récentes', 'search': 'recherche', 'See all {0} in the library': 'Voir les {0} dans la bibliothèque',
 };

@@ -7,9 +7,9 @@ import { newBoard, newFolder, fileActions, sectionDialog } from './file-dialogs.
 import { baseName, folderOf, isBoard, joinPath } from './vault-index.js';
 import { homeOf } from './orbits.js';
 import { isDated } from './places.js';
-import { keys, t } from './words.js';
+import { count, keys, t } from './words.js';
 
-const GO = ['home', 'today', 'tasks', 'boards'], SECTIONS = ['fav', 'recent', 'files', 'archive'], RECENT = 6;
+const GO = ['home', 'today', 'tasks', 'boards'], SECTIONS = ['fav', 'collections', 'recent', 'files', 'archive'], RECENT = 6;
 const FILE = 'application/x-ephemeris-file', PLACE = 'application/x-ephemeris-place';
 // The sphere and its orbit, the hand of the dial, a ticked box, two linked cards.
 const SIGNS = { home: 'M3.5 9L10 3.5L16.5 9V16.5H12V12H8V16.5H3.5z', today: 'M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M10 10V6M10 10l2.8 1.8', tasks: 'M3.5 3.5h13v13h-13zM6.5 10l2.5 2.5 4.5-5', boards: 'M2.5 4h6.5v5h-6.5zM11 11h6.5v5h-6.5zM5.75 9v4.5H11' };
@@ -26,7 +26,7 @@ export class Sidebar {
   constructor(app) {
     this.app = app;
     this.tree = new Tree($('#tree'), { draw: row => this.#draw(row), open: (row, yes) => this.#open(row, yes), move: (row, step) => this.#step(row, step) });
-    this.names = { home: t('Home'), today: t("Today's note"), tasks: t('Tasks'), boards: t('Boards'), fav: t('Favourites'), recent: t('Recent'), files: t('Files'), archive: t('Archive') };
+    this.names = { home: t('Home'), today: t("Today's note"), tasks: t('Tasks'), boards: t('Boards'), fav: t('Favourites'), collections: t('Collections'), recent: t('Recent'), files: t('Files'), archive: t('Archive') };
     this.#listen();
     coarse.addEventListener('change', () => this.render());
   }
@@ -38,9 +38,17 @@ export class Sidebar {
     const { app } = this, list = x => (Array.isArray(x) ? x.filter(y => typeof y === 'string') : []), saved = app.ownJson('sidebar', {});
     const go = list(saved.go).filter(id => GO.includes(id)), known = (Array.isArray(saved.sections) ? saved.sections : []).filter(s => s && (SECTIONS.includes(s.id) || (typeof s.name === 'string' && /^s\w+$/.test(s.id))));
     this.go = [...new Set([...go, ...GO])];
-    this.sections = [...known, ...SECTIONS.filter(id => !known.some(s => s.id === id)).map(id => ({ id }))].map(s => (s.id === 'fav' || s.name ? { id: s.id, name: s.name, items: list(s.items) } : { id: s.id }));
-    // The archive is closed until it is asked for.
+    // A section that is new in this version takes its place after the one before it in the usual order.
+    const sections = [...known];
+    SECTIONS.forEach((id, i) => {
+      if (sections.some(s => s.id === id)) return;
+      const after = SECTIONS.slice(0, i).reverse().map(x => sections.findIndex(s => s.id === x)).find(k => k >= 0);
+      sections.splice(after === undefined ? sections.length : after + 1, 0, { id });
+    });
+    this.sections = sections.map(s => (s.id === 'fav' || s.name ? { id: s.id, name: s.name, items: list(s.items) } : { id: s.id }));
+    // The archive is closed until it is asked for, and so are collections until there is one.
     this.shut = new Set(saved.shut ? list(saved.shut) : ['archive']);
+    if (!known.some(s => s.id === 'collections') && !app.collections.list().length) this.shut.add('collections');
     this.recents = list(app.ownJson('recent', []));
     this.closed = new Set(list(app.ownJson('closed', [])));
     this.#cache = null;
@@ -53,6 +61,7 @@ export class Sidebar {
   lists() { return this.sections.filter(s => s.items).map(s => ({ id: s.id, name: s.name || this.names.fav })); }
   #section(id) { return this.sections.find(s => s.id === id); }
   starred(path) { return this.#section('fav').items.includes(path); }
+  unfold(id) { if (this.shut.delete(id)) this.#keep(); }
 
   star(path) {
     const fav = this.#section('fav');
@@ -107,6 +116,12 @@ export class Sidebar {
       const many = s.id === 'archive' ? inside.count : 0;
       rows.push({ kind: 'section', key: s.id, id: s.id, name: s.name || this.names[s.id], count: many, open, height: tall + 12, level: 1, place: this.go.length + i + 1, of: this.go.length + this.sections.length });
       if (!open) return;
+      if (s.id === 'collections') {
+        const kept = app.collections.list();
+        kept.forEach((c, k) => rows.push({ kind: 'collection', key: `collections:${c.id}`, id: c.id, c, name: c.name, count: app.collections.count(c), height: tall, level: 2, place: k + 1, of: kept.length }));
+        if (!kept.length) rows.push({ kind: 'hint', key: 'collections:hint', section: s.id, text: t('Searches you keep appear here.'), still: true, height: 46, level: 2, place: 1, of: 1 });
+        return;
+      }
       if (items) items.forEach((n, k) => rows.push({ kind: 'file', key: `${s.id}:${n.path}`, section: s.id, n, name: n.name, height: tall, level: 2, place: k + 1, of: items.length }));
       // One by one: a spread of ten thousand rows would overflow the stack of the engine.
       else for (const r of inside.rows) rows.push(r);
@@ -162,6 +177,11 @@ export class Sidebar {
       return h('div', { class: 'row', role: 'none' }, h('button', { type: 'button', class: 'folder', css: indent, 'data-path': row.path, 'data-in': row.section, tip: row.name, 'data-tip-when': 'cut', onclick: () => this.#open(row, !row.open) },
         icon('M7.5 5.5L12.5 10l-5 4.5'), h('span', { text: row.name })), more());
     }
+    if (row.kind === 'collection') {
+      const here = this.app.state.view === 'library' && this.app.library.collection === row.id && this.app.library.title.textContent === row.name;
+      return h('div', { class: 'row', role: 'none' }, h('button', { type: 'button', class: 'file collection', css: indent, 'data-collection': row.id, 'aria-current': here ? 'page' : null, tip: row.c.query, onclick: () => this.app.collections.open(row.id) },
+        h('span', { text: row.name }), h('small', { class: 'badge', text: String(row.count), 'aria-label': row.c.mode === 'tasks' ? count(row.count, 'open task') : count(row.count, 'note') })), more());
+    }
     const { path } = row.n, board = isBoard(path);
     return h('div', { class: 'row', role: 'none' }, h('button', { type: 'button', class: 'file', css: indent, draggable: 'true', 'data-path': path, 'data-in': row.section, 'aria-current': path === this.current ? 'page' : null, tip: row.name, 'data-tip-when': 'cut', onclick: () => this.app.open(path) },
       h('span', { text: row.name }), board && h('small', { class: 'badge', text: t('board') })), more());
@@ -169,15 +189,15 @@ export class Sidebar {
 
   #here(id) {
     const { view, current, board } = this.app.state;
-    return id === 'home' ? view === 'notes' && !!current && current === this.home() : id === 'tasks' ? view === 'library' && this.app.library.settings.mode === 'tasks' : id === 'boards' ? view === 'boards' && !board : false;
+    return id === 'home' ? view === 'home' : id === 'tasks' ? view === 'library' && this.app.library.settings.mode === 'tasks' : id === 'boards' ? view === 'boards' && !board : false;
   }
 
   home() { return homeOf([...this.app.index.notes.values()].filter(n => !n.folder).map(n => ({ id: n.path, name: n.name, folder: '', written: true }))); }
 
   #go(id) {
     const { app } = this;
-    app.panels.lead(id === 'tasks' ? 'library' : id === 'boards' ? 'boards' : 'notes');
-    if (id === 'home') app.openHome();
+    app.panels.lead(id === 'tasks' ? 'library' : id === 'boards' ? 'boards' : id === 'home' ? 'home' : 'notes');
+    if (id === 'home') app.show('home');
     else if (id === 'today') app.days.open(new Date());
     else if (id === 'tasks') app.openTasks();
     else app.openBoard(null);
@@ -203,9 +223,13 @@ export class Sidebar {
       return [
         row.id === 'files' && { label: t('New note'), keys: '⌘N', run: () => app.newNote('') }, row.id === 'files' && { label: t('New project, person or other type'), keys: '⌥⌘N', run: () => app.run('object.new') }, row.id === 'files' && { label: t('New folder...'), keys: '⇧⌘N', run: () => newFolder(app) }, row.id === 'files' && { label: t('New board...'), keys: '⇧⌘B', run: () => newBoard(app) },
         row.id === 'files' && { label: t('Close every folder'), run: () => { for (const f of app.folders) this.closed.add(f); this.#keepClosed(); this.render(); } },
+        row.id === 'collections' && { label: t('New collection...'), run: () => app.collections.edit() },
         row.id === 'recent' && { label: t('Clear this list'), disabled: !this.recents.length, run: () => { this.recents = []; app.saveOwn('recent', '[]'); this.render(); } },
         own.name && { label: t('Rename...'), run: () => this.#rename(own) }, own.name && { label: t('Remove the section'), run: () => this.#drop(own.id) },
         '-', up, down, '-', create].filter(Boolean);
+    }
+    if (row.kind === 'collection') {
+      return [{ label: t('Open'), run: () => app.collections.open(row.id) }, { label: t('Change...'), run: () => app.collections.edit(row.c) }, '-', up, down, '-', { label: t('Remove the collection'), run: () => app.collections.remove(row.id) }];
     }
     if (row.kind === 'folder') {
       return [{ label: t('New note here'), run: () => app.newNote(row.path) }, { label: t('New folder here...'), run: () => newFolder(app, row.path) }, { label: t('Show in the library'), run: () => { app.panels.lead('library'); app.openLibrary({ folder: row.path }); } }, '-',
@@ -225,6 +249,7 @@ export class Sidebar {
   // The list a row belongs to, and its rank there.
   #rank(row) {
     if (row.kind === 'go') return [this.go, this.go.indexOf(row.id)];
+    if (row.kind === 'collection') { const list = this.app.collections.list().map(c => c.id); return [list, list.indexOf(row.id)]; }
     if (row.kind === 'section') return [this.sections, this.sections.findIndex(s => s.id === row.id)];
     const items = row.kind === 'file' && this.#section(row.section).items;
     return items ? [items, items.indexOf(row.n.path)] : [null, -1];
@@ -233,6 +258,7 @@ export class Sidebar {
   #step(row, step) {
     if (!this.#can(row, step)) return;
     const [list, at] = this.#rank(row);
+    if (row.kind === 'collection') { this.app.collections.move(row.id, step); this.tree.go(row.key); return; }
     [list[at], list[at + step]] = [list[at + step], list[at]];
     this.#keep();
     this.tree.go(row.key);

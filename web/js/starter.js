@@ -40,7 +40,11 @@ They are written as plain lines at the top of the file, so other editors can rea
 
 A **board** (⌘4) is a free space: add notes as cards, write on it, join cards and group them. A card shows the real note, so moving or removing it never changes the note.
 
+Drop pictures and PDF documents from the Finder, or paste them: they are copied into the vault, next to the board. A right click shows what can be done at that place.
+
 The **library** (⌘5) shows every note as a list, as cards, or in columns by status. The status is a property at the top of the note. Drag a card to another column to change it.
+
+In the library and in ⌘K, write \`#idea\`, \`folder:Work\`, \`type:project\`, \`status:doing\`, \`"a phrase"\` or \`-word\`. Save as collection keeps such a search in the side bar.
 `,
   'Guide/Connect a calendar.md': `# Connect a calendar
 
@@ -81,6 +85,8 @@ Click an event, then **Write a note**. The note is linked to the day it happens,
 | Key | Action |
 | --- | --- |
 | ⌘K | Find notes and commands |
+| ⇧⌘P | Run a command |
+| ⇧⌘H | Home |
 | ⌘E | Read or write |
 | ⌘D | Today's note |
 | ⌘N | New note |
@@ -131,7 +137,11 @@ Elles sont écrites en lignes simples en haut du fichier, donc les autres édite
 
 Un **tableau** (⌘4) est un espace libre : ajoutez-y des notes sous forme de cartes, écrivez dessus, reliez les cartes et groupez-les. Une carte montre la vraie note, donc la déplacer ou la retirer ne change jamais la note.
 
+Déposez des images et des documents PDF depuis le Finder, ou collez-les : ils sont copiés dans le coffre, à côté du tableau. Un clic droit montre ce qui peut se faire à cet endroit.
+
 La **bibliothèque** (⌘5) montre toutes les notes en liste, en cartes, ou en colonnes par statut. Le statut est une propriété en haut de la note. Faites glisser une carte vers une autre colonne pour le changer.
+
+Dans la bibliothèque et avec ⌘K, écrivez \`#idée\`, \`dossier:Travail\`, \`type:projet\`, \`statut:"en cours"\`, \`"une expression"\` ou \`-mot\`. Garder comme collection met une telle recherche dans la barre latérale.
 `,
   'Guide/Connecter un calendrier.md': `# Connecter un calendrier
 
@@ -172,6 +182,8 @@ Cliquez sur un événement, puis sur **Écrire une note**. La note est liée au 
 | Touche | Action |
 | --- | --- |
 | ⌘K | Rechercher des notes et des commandes |
+| ⇧⌘P | Lancer une commande |
+| ⇧⌘H | Accueil |
 | ⌘E | Lire ou écrire |
 | ⌘D | Note du jour |
 | ⌘N | Nouvelle note |

@@ -1,4 +1,5 @@
 // In-memory index of the vault: names, links, backlinks, search.
+import { searchNotes } from './search.js';
 import { analyse, prose } from './markdown.js';
 import { wordsIn } from './properties.js';
 import { parseBoard, renameInBoard } from './board.js';
@@ -20,6 +21,8 @@ export class VaultIndex {
   assets = [];
   // Goes up when a file appears or goes away, so that a list of names knows when it is out of date.
   shape = 0;
+  // Goes up at every change of a note, so that counts made from the text know when they are out of date.
+  edits = 0;
   #names = null;
   #back = null;
   #graph = null;
@@ -30,6 +33,7 @@ export class VaultIndex {
     const known = this.notes.get(path), note = known || { path, name: baseName(path), folder: folderOf(path) }, before = known && linksOf(known), called = known?.meta.aliases.join('\n');
     Object.assign(note, { content, mtime, meta: analyse(content) });
     this.notes.set(path, note);
+    this.edits++;
     this.#back = null;
     if (!known) this.#touch(); else if (note.meta.aliases.join('\n') !== called) { this.#names = null; this.#graph = null; } else if (linksOf(note) !== before) this.#graph = null;
     return note;
@@ -225,25 +229,11 @@ export class VaultIndex {
   // Boards whose cards must follow a renamed file.
   reboard(from, to) { return [...this.boards.values()].map(b => ({ path: b.path, content: renameInBoard(b.content, from, to) })).filter(c => c.content !== null); }
 
+  // Text found in notes, best first: [{ path, name, line, text, marks }]. See search.js for what can be typed.
   search(query, limit = 30) {
-    const q = norm(query.trim());
-    if (!q) return [];
-    if (q.startsWith('#')) {
-      const tag = q.slice(1);
-      return [...this.notes.values()].filter(n => [...n.meta.tags].some(t => norm(t) === tag || norm(t).startsWith(`${tag}/`)))
-        .slice(0, limit).map(n => ({ path: n.path, name: n.name, line: 0, text: [...n.meta.tags].map(t => `#${t}`).join(' ') }));
-    }
-    const out = [];
-    for (const n of this.notes.values()) {
-      const content = n.content.normalize('NFC'), i = content.toLowerCase().indexOf(q);
-      if (i < 0) continue;
-      const from = content.lastIndexOf('\n', i) + 1, end = content.indexOf('\n', i);
-      const row = content.slice(from, end < 0 ? undefined : end), lead = Math.max(0, i - from - 40);
-      out.push({ path: n.path, name: n.name, line: content.slice(0, from).split('\n').length - 1, text: (lead ? '... ' : '') + row.slice(lead, lead + 140).trim() });
-      if (out.length >= limit) break;
-    }
-    return out;
+    return searchNotes(this.notes.values(), query, { limit }).results.map(({ path, name, line, text, marks }) => ({ path, name, line, text, marks }));
   }
+
 }
 
 // How well a note answers to what is typed, by its name or by one of its other names: { score, alias }.

@@ -9,7 +9,7 @@ const WIDTHS = { files: [210, 254, 460], side: [260, 300, 560] }, ROOM = 380;
 
 export class Panels {
   // Panels stay out of the way: each view opens only what it needs, then remembers the choice.
-  open = { map: { files: false, side: false }, notes: { files: true, side: true }, calendar: { files: false, side: true }, boards: { files: true, side: false }, library: { files: false, side: false } };
+  open = { home: { files: true, side: false }, map: { files: false, side: false }, notes: { files: true, side: true }, calendar: { files: false, side: true }, boards: { files: true, side: false }, library: { files: false, side: false } };
   widths = {};
   #edges = {};
 

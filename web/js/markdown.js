@@ -1,5 +1,6 @@
 // Markdown: analysis for the index, highlighting for the editor, HTML for the reader.
 // Raw HTML in notes is shown as text, never executed.
+import { dueIn } from './tasks.js';
 import { frontmatter, wordsIn } from './properties.js';
 import { t as say } from './words.js';
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -268,10 +269,10 @@ export function render(text, ctx) {
 // One line of text with its links, for instance the value of a property.
 export const renderLine = (text, ctx) => inline(text, ctx);
 
-// The tasks left to do in a note: [{ line, text }].
+// The tasks left to do in a note: [{ line, text, due }]. due is a day such as "2026-12-24", or null.
 export function openTasks(note) {
   const lines = note.meta.tasks.length ? note.content.split('\n') : [];
-  return note.meta.tasks.map(line => ({ line, text: plain(lines[line].replace(/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+/, '')) }));
+  return note.meta.tasks.map(line => { const { text, due } = dueIn(lines[line].replace(/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+/, '')); return { line, text: plain(text), due }; });
 }
 
 // A line as it reads, without the signs that style it.

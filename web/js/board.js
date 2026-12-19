@@ -83,3 +83,103 @@ export function wire(edge, a, b) {
   const head = ([x, y], side) => { const [dx, dy] = SIDES[side]; return `M${x} ${y}L${x + dx * 12 + dy * 6} ${y + dy * 12 + dx * 6}L${x + dx * 12 - dy * 6} ${y + dy * 12 - dx * 6}Z`; };
   return { ...curve(p, start, q, end), heads: (edge.toEnd !== 'none' ? head(q, end) : '') + (edge.fromEnd === 'arrow' ? head(p, start) : '') };
 }
+
+// --- Shapes ---
+// Written as the Advanced Canvas extension for Obsidian writes them, so a card keeps its shape there.
+// Other editors show a shaped card as an ordinary written card.
+export const SHAPES = { pill: [220, 80], circle: [160, 160], diamond: [200, 160], parallelogram: [240, 110] };
+export const shapeOf = n => (n.type === 'text' && Object.hasOwn(SHAPES, n.styleAttributes?.shape) ? n.styleAttributes.shape : null);
+export function setShape(n, shape) {
+  const rest = { ...n.styleAttributes };
+  delete rest.shape;
+  if (shape) n.styleAttributes = { ...rest, shape };
+  else if (Object.keys(rest).length) n.styleAttributes = rest;
+  else delete n.styleAttributes;
+}
+
+// --- Web links ---
+// A web address alone on one line, as it is pasted or dropped. Null for anything else, and for an address with a name before @, which hides where it leads.
+export function webAddress(text) {
+  const line = String(text || '').trim();
+  return /^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/i.test(line) ? line : null;
+}
+
+// --- Arranging ---
+// Lines the cards up on the edge or the middle of the selection. Positions stay whole numbers, as the format asks.
+export const ALIGN = ['left', 'centre', 'right', 'top', 'middle', 'bottom'];
+export function align(nodes, how) {
+  const box = bounds(nodes);
+  if (!box || nodes.length < 2) return [];
+  const across = ['left', 'centre', 'right'].includes(how), at = {
+    left: () => box.x, centre: n => Math.round(box.x + (box.width - n.width) / 2), right: n => box.x + box.width - n.width,
+    top: () => box.y, middle: n => Math.round(box.y + (box.height - n.height) / 2), bottom: n => box.y + box.height - n.height,
+  }[how];
+  return nodes.map(n => { const to = at(n), from = across ? n.x : n.y; if (across) n.x = to; else n.y = to; return [n, across ? to - from : 0, across ? 0 : to - from]; });
+}
+
+// The same space between each card, the first and the last staying where they are.
+export function spread(nodes, axis) {
+  if (nodes.length < 3) return [];
+  const [p, s] = axis === 'x' ? ['x', 'width'] : ['y', 'height'], list = [...nodes].sort((a, b) => a[p] - b[p] || a[s] - b[s]);
+  const first = list[0], last = list.at(-1), room = last[p] + last[s] - first[p] - list.reduce((sum, n) => sum + n[s], 0), gap = room / (list.length - 1);
+  let at = first[p];
+  return list.map(n => { const to = Math.round(at), was = n[p]; n[p] = to; at += n[s] + gap; return [n, p === 'x' ? to - was : 0, p === 'y' ? to - was : 0]; });
+}
+
+// Brings cards to the front or sends them behind the others. The order of the file is the order of drawing.
+export function layer(board, ids, front) {
+  const moved = board.nodes.filter(n => ids.has(n.id)), rest = board.nodes.filter(n => !ids.has(n.id));
+  if (front) { board.nodes = [...rest, ...moved]; return; }
+  // Behind the other cards, but after the groups at the start, so that another app keeps them inside their group.
+  const at = rest.findIndex(n => n.type !== 'group');
+  board.nodes = at < 0 ? [...rest, ...moved] : [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+}
+
+// --- Copies ---
+// The chosen cards with what lies in their groups, and the connections between them.
+export function cardsOf(board, ids) {
+  const set = new Set(board.nodes.filter(n => ids.has(n.id)));
+  for (const g of [...set]) if (g.type === 'group') for (const n of inside(g, board.nodes)) set.add(n);
+  const nodes = board.nodes.filter(n => set.has(n)), own = new Set(nodes.map(n => n.id));
+  return structuredClone({ nodes, edges: board.edges.filter(e => own.has(e.fromNode) && own.has(e.toNode)) });
+}
+
+// Adds a copy of cards, moved by dx and dy, with new names. Groups go first so that they stay under their cards.
+export function addCards(board, part, dx, dy, make = newId) {
+  const ids = new Map(part.nodes.map(n => [n.id, make()])), nodes = part.nodes.map(n => ({ ...structuredClone(n), id: ids.get(n.id), x: Math.round(n.x + dx), y: Math.round(n.y + dy) }));
+  board.nodes = [...nodes.filter(n => n.type === 'group'), ...board.nodes, ...nodes.filter(n => n.type !== 'group')];
+  board.edges.push(...part.edges.filter(e => ids.has(e.fromNode) && ids.has(e.toNode)).map(e => ({ ...structuredClone(e), id: make(), fromNode: ids.get(e.fromNode), toNode: ids.get(e.toNode) })));
+  return nodes.map(n => n.id);
+}
+
+// Cards copied from a board, as they travel on the clipboard. Null for anything else.
+export function readCards(text) {
+  try {
+    const part = parseBoard(text);
+    return part.nodes.length ? { nodes: part.nodes, edges: part.edges.filter(e => typeof e.fromNode === 'string' && typeof e.toNode === 'string') } : null;
+  } catch { return null; }
+}
+
+// --- The format ---
+// What breaks the JSON Canvas 1.0 rules, in plain words. Empty when the board is sound.
+export function problems(board) {
+  const found = [], ids = new Set(), whole = v => Number.isInteger(v), colour = c => c === undefined || /^[1-6]$/.test(c) || /^#[0-9a-f]{6}$/i.test(c);
+  const needs = { text: 'text', file: 'file', link: 'url', group: null };
+  for (const n of board.nodes) {
+    if (ids.has(n.id)) found.push(`two cards named ${n.id}`);
+    ids.add(n.id);
+    if (!Object.hasOwn(needs, n.type)) found.push(`${n.id}: unknown type ${n.type}`);
+    else if (needs[n.type] && typeof n[needs[n.type]] !== 'string') found.push(`${n.id}: no ${needs[n.type]}`);
+    if (!['x', 'y', 'width', 'height'].every(k => whole(n[k]))) found.push(`${n.id}: a position or size is not a whole number`);
+    if (n.width <= 0 || n.height <= 0) found.push(`${n.id}: no size`);
+    if (!colour(n.color)) found.push(`${n.id}: colour ${n.color}`);
+  }
+  const side = s => s === undefined || Object.hasOwn(SIDES, s), end = e => e === undefined || e === 'none' || e === 'arrow';
+  for (const e of board.edges) {
+    if (ids.has(e.id)) found.push(`two names ${e.id}`);
+    ids.add(e.id);
+    if (!board.nodes.some(n => n.id === e.fromNode) || !board.nodes.some(n => n.id === e.toNode)) found.push(`${e.id}: an end is missing`);
+    if (!side(e.fromSide) || !side(e.toSide) || !end(e.fromEnd) || !end(e.toEnd) || !colour(e.color)) found.push(`${e.id}: a side, end or colour is not in the format`);
+  }
+  return found;
+}

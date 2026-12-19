@@ -4,15 +4,25 @@ import { $, h, svg, icon, ICONS, form, menu, pinch, toast } from './ui.js';
 import { IMAGE, render } from './markdown.js';
 import { baseName, cleanName, folderOf } from './vault-index.js';
 import { openPalette } from './palette.js';
-import { assetUrl } from './bridge.js';
+import { assetUrl, isNative, thumbUrl } from './bridge.js';
 import { count, t } from './words.js';
 import { ago } from './dates.js';
-import { COLORS, LEAST, NOTE, STEP, TEXT, anchor, boardText, bounds, curve, fit, freeSpot, inside, newId, parseBoard, sides, snap, touches, wire } from './board.js';
+import { fileActions } from './file-dialogs.js';
+import { BoardMap } from './board-map.js';
+import { tiny } from './panels.js';
+import { ALIGN, COLORS, LEAST, NOTE, SHAPES, STEP, TEXT, addCards, align, anchor, boardText, bounds, cardsOf, curve, fit, freeSpot, inside, layer, newId, parseBoard, readCards, setShape, shapeOf, sides, snap, spread, touches, webAddress, wire } from './board.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const TONES = { 1: t('Red'), 2: t('Orange'), 3: t('Yellow'), 4: t('Green'), 5: t('Cyan'), 6: t('Purple') };
 // What each kind of card is called, for a screen reader and in the details panel.
-const KINDS = { note: t('note'), board: t('board'), missing: t('missing note'), text: t('written card'), group: t('group'), link: t('web link'), image: t('picture'), file: t('file'), other: t('card') };
+const KINDS = { note: t('note'), board: t('board'), missing: t('missing note'), text: t('written card'), group: t('group'), link: t('web link'), image: t('picture'), pdf: t('PDF document'), file: t('file'), other: t('card') };
+const SHAPE_NAMES = { pill: t('Pill'), circle: t('Circle'), diamond: t('Diamond'), parallelogram: t('Parallelogram') };
+// The two shapes that a rounded border cannot draw.
+const POINTS = { diamond: '50,1 99,50 50,99 1,50', parallelogram: '16,1 99,1 84,99 1,99' };
+const ALIGN_NAMES = { left: t('Align left edges'), centre: t('Align centres'), right: t('Align right edges'), top: t('Align top edges'), middle: t('Align middles'), bottom: t('Align bottom edges') };
+const LINK = [300, 120], PDF = [240, 320], FILE = [260, 200];
+// Files that a card opens in their own app. The Mac side checks again; anything else is shown in the Finder.
+const OPENS = /\.(pdf|png|jpe?g|gif|webp|avif|heic|bmp|tiff?|mp4|mov|m4v|mp3|m4a|wav|aiff?|txt|rtf|docx?|xlsx?|pptx?|pages|numbers|key|csv|epub|odt|ods|odp)$/i;
 const tone = c => COLORS[c] || (/^#[0-9a-f]{6}$/i.test(c || '') ? c : null);
 const when = ms => { const a = ago(ms); return a === t('now') ? t('edited just now') : /^\d/.test(a) ? t`edited ${a} ago` : t`edited in ${a}`; };
 
@@ -27,7 +37,7 @@ export class BoardsView {
   ahead = [];
   cards = new Map();
   // Shown in the shortcut list.
-  keys = [[t('On a board: open or edit a card'), t('Enter')], [t('On a board: move a card'), t('Arrows, ⇧ for more')], [t('On a board: connect a card'), 'C'], [t('On a board: take a card off'), '⌫'], [t('On a board: pick several'), t('⇧ click, ⇧ drag')], [t('On a board: undo, redo'), '⌘Z, ⇧⌘Z'], [t('On a board: whole board'), '0']];
+  keys = [[t('On a board: open or edit a card'), t('Enter')], [t('On a board: move a card'), t('Arrows, ⇧ for more')], [t('On a board: connect a card'), 'C'], [t('On a board: take a card off'), '⌫'], [t('On a board: pick several'), t('⇧ click, ⇧ drag')], [t('On a board: undo, redo'), '⌘Z, ⇧⌘Z'], [t('On a board: duplicate'), t('⌘D, or ⌥ drag')], [t('On a board: copy, cut, paste'), '⌘C, ⌘X, ⌘V'], [t('On a board: more actions'), '⇧F10'], [t('On a board: whole board'), '0']];
 
   constructor(app) {
     this.app = app;
@@ -44,28 +54,39 @@ export class BoardsView {
 
     this.wires = svg('svg', { class: 'wires', width: 1, height: 1 });
     this.surface = h('div', { class: 'surface' }, this.wires);
-    this.hint = h('p', { class: 'board-hint', hidden: true, text: t('This board is empty. Add a note below, drag one from the file list, or double click anywhere to write.') });
+    this.hint = h('p', { class: 'board-hint', hidden: true, text: t('This board is empty. Add a note below, drag one from the file list or a file from the Finder, or double click anywhere to write.') });
     this.frame = h('div', { class: 'marquee', hidden: true });
     this.stage = h('div', { class: 'stage', tabindex: '0', role: 'group', 'aria-label': t('Board. Tab goes from card to card, arrow keys move the view, plus and minus zoom, 0 shows everything.') }, this.surface, this.frame, this.hint);
     this.tools = h('div', { class: 'picked', role: 'group', 'aria-label': t('Selection'), hidden: true });
     this.level = h('span', { class: 'level' });
     this.foot = h('div', { class: 'board-tools' },
       h('button', { type: 'button', class: 'primary', text: t('Add note'), onclick: () => this.addNote() }), h('button', { type: 'button', text: t('Write a card'), onclick: () => this.addText() }),
-      h('span', { class: 'gap' }), h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom out'), onclick: () => this.zoom(0.8) }, icon('M4 10h12')), this.level,
+      this.extra = h('button', { type: 'button', text: t('Shape, link, file'), 'aria-haspopup': 'menu', onclick: () => menu(this.extra, this.#addItems(null, this.extra)) }),
+      h('span', { class: 'gap' }), this.mapButton = h('button', { type: 'button', class: 'map-toggle', text: t('Map'), tip: t('A small map of the whole board, in the corner'), 'aria-pressed': 'true', onclick: () => this.#toggleMap() }), h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom out'), onclick: () => this.zoom(0.8) }, icon('M4 10h12')), this.level,
       h('button', { type: 'button', class: 'icon', 'aria-label': t('Zoom in'), onclick: () => this.zoom(1.25) }, icon('M10 4v12M4 10h12')), h('button', { type: 'button', text: t('Fit'), tip: t('Show the whole board'), keys: '0', onclick: () => this.whole() }));
     this.page = h('div', { class: 'board' },
       h('header', { class: 'board-head' }, h('div', { class: 'note-name' }, h('div', { class: 'crumb-line' }, h('nav', { class: 'crumbs', 'aria-label': t('All boards') }, h('button', { type: 'button', text: t('Boards'), onclick: () => app.openBoard(null) })), this.saved), h('h1', { class: 'sr', text: t('Board') }), this.title),
         h('div', { class: 'note-tools' }, this.back, this.again, more)),
       this.banner, h('div', { class: 'stage-host' }, this.stage, this.tools), this.foot);
+    this.map = new BoardMap($('.stage-host', this.page), (x, y) => this.#aim({ x: this.stage.clientWidth / 2 - x * this.cam.k, y: this.stage.clientHeight / 2 - y * this.cam.k }));
     this.host.append(this.list, this.page);
-    new ResizeObserver(() => { if (this.stage.clientWidth && this.waiting) { this.waiting = false; this.#look(); } }).observe(this.stage);
+    new ResizeObserver(() => { if (this.stage.clientWidth && this.waiting) { this.waiting = false; this.#look(); } this.#mapView(); }).observe(this.stage);
     this.#listen();
   }
 
   // --- Opening ---
 
   // Another vault: how far each of its boards was moved and zoomed.
-  enter() { this.seen = new Map(Object.entries(this.app.ownJson('boardCams', {}))); }
+  enter() { this.seen = new Map(Object.entries(this.app.ownJson('boardCams', {}))); this.mapOn = this.app.ownJson('boardMap', true) !== false; }
+
+  // Tells the Mac side where files dropped or pasted on the open board go, and whether ⌘V is for the board.
+  target() {
+    const on = !this.host.hidden && !!this.board && !!this.file && !$('#app').hidden, folder = on ? folderOf(this.file.path) : null;
+    const paste = on && this.stage.contains(document.activeElement) && !this.writing, key = JSON.stringify([folder, paste]);
+    if (key === this.told) return;
+    this.told = key;
+    if (isNative) this.app.ask('board.target', { folder, paste });
+  }
 
   // Shows the board of the app's state, or the list of boards.
   load() {
@@ -215,6 +236,121 @@ export class BoardsView {
     this.#commit();
   }
 
+  addShape(shape, at = null) {
+    if (!this.board) return;
+    this.finish();
+    const n = this.#add({ type: 'text', text: '', styleAttributes: { shape } }, at, SHAPES[shape]);
+    this.paint();
+    this.#reveal(n);
+    this.#edit(n, true);
+  }
+
+  addLink(at = null) {
+    if (!this.board) return;
+    form(t('Add a web link'), [{ name: 'url', label: t('Web address'), placeholder: 'https://', required: true }], t('Add'), async ({ url }) => {
+      const clean = webAddress(url) || webAddress(`https://${url}`);
+      if (!clean) throw new Error(t('This is not a web address. It starts with https:// and has no spaces.'));
+      this.#addCard({ type: 'link', url: clean }, at, LINK);
+    });
+  }
+
+  // Pictures and documents chosen on the Mac, copied into the folder of the board.
+  async addFiles(at = null) {
+    if (!this.board || !isNative) return;
+    const found = await this.app.ask('board.choose', { folder: folderOf(this.file.path) });
+    if (found && !found.cancelled) await this.pasted(found, at);
+  }
+
+  #addCard(node, at, size) {
+    const n = this.#add(node, at, size);
+    this.#commit();
+    this.#reveal(n);
+    this.cards.get(n.id)?.focus({ preventScroll: true });
+    return n;
+  }
+
+  // Moves the chosen cards; what lies in a chosen group goes with it.
+  #arrange(how) {
+    const nodes = this.#chosen(), held = new Map(nodes.filter(n => n.type === 'group').map(g => [g, inside(g, this.board.nodes).filter(x => !this.picked.has(x.id))]));
+    for (const [n, dx, dy] of how(nodes)) for (const x of held.get(n) || []) { x.x += dx; x.y += dy; }
+    this.#commit();
+  }
+
+  // --- Copies ---
+
+  duplicate() {
+    if (!this.board || !this.picked.size) return;
+    this.finish();
+    this.picked = new Set(addCards(this.board, cardsOf(this.board, this.picked), STEP * 3, STEP * 3));
+    this.wire = null;
+    this.#commit();
+    this.#reveal(bounds(this.#chosen()));
+  }
+
+  // The cards go on the clipboard twice: as cards for a board, and as text for anywhere else.
+  copy() {
+    if (!this.board || !this.picked.size) return;
+    const part = cardsOf(this.board, this.picked), { index } = this.app;
+    const words = n => (n.type === 'text' ? n.text : n.type === 'link' ? n.url : n.type === 'file' ? (index.notes.has(n.file) || index.boards.has(n.file) ? `[[${baseName(n.file)}]]` : n.file) : n.label || '');
+    this.clip = boardText(part);
+    if (isNative) this.app.ask('board.copy', { cards: this.clip, text: part.nodes.map(words).filter(Boolean).join('\n\n') });
+  }
+
+  // What ⌘V brought: cards copied from a board, files, or text. At the pointer when it is over the board.
+  async pasted({ cards, files, text, problem, skipped } = {}, at = this.pasteAt ?? this.pointer ?? null) {
+    this.pasteAt = null;
+    if (!this.board) return;
+    this.finish();
+    if (problem) toast(problem, 'bad');
+    if (skipped?.length) toast(t`Folders are not added to a board: ${skipped.join(', ')}`);
+    const part = cards && readCards(cards);
+    if (part) {
+      const box = bounds(part.nodes), [cx, cy] = at || this.#middle();
+      this.picked = new Set(addCards(this.board, part, snap(cx - box.x - box.width / 2), snap(cy - box.y - box.height / 2)));
+      this.wire = null;
+      this.#commit();
+      this.#reveal(bounds(this.#chosen()));
+    } else if (files?.length) await this.#addPaths(files, at);
+    else if (typeof text === 'string' && text.trim()) {
+      const url = webAddress(text);
+      if (url) this.#addCard({ type: 'link', url }, at, LINK);
+      else this.#addCard({ type: 'text', text: text.slice(0, 20000) }, at, text.length > 240 ? [360, 260] : TEXT);
+    }
+  }
+
+  // Files dropped from the Finder: the Mac side has copied them into the vault and says where they landed.
+  dropped({ x, y, ...found }) {
+    this.stage.classList.remove('drop');
+    return this.pasted(found, this.#atPoint(x, y));
+  }
+
+  async #addPaths(paths, at) {
+    const { app } = this, { index } = app, board = this.board;
+    const fresh = paths.filter(p => !/\.(md|canvas)$/i.test(p) && !index.assets.includes(p));
+    if (fresh.length) index.setAssets([...index.assets, ...fresh].sort());
+    if (paths.some(p => /\.(md|canvas)$/i.test(p) && !app.file(p))) await app.scan();
+    const sizes = await Promise.all(paths.map(p => this.#sizeFor(p))), [cx, cy] = at || this.#middle(), made = [];
+    if (this.board !== board) return;
+    paths.forEach((file, i) => { const n = { id: newId(), type: 'file', file, ...freeSpot(board.nodes, cx, cy, sizes[i]) }; board.nodes.push(n); made.push(n.id); });
+    this.picked = new Set(made);
+    this.wire = null;
+    this.#commit();
+    this.#reveal(bounds(this.#chosen()));
+  }
+
+  // A picture keeps its proportions, below the name of the card.
+  #sizeFor(path) {
+    if (/\.pdf$/i.test(path)) return PDF;
+    if (/\.(md|canvas)$/i.test(path)) return NOTE;
+    if (!IMAGE.test(path) || !assetUrl(path)) return FILE;
+    return new Promise(done => {
+      const img = new Image(), stop = setTimeout(() => done(NOTE), 1500);
+      img.onload = () => { clearTimeout(stop); const k = Math.min(1, 360 / Math.max(img.naturalWidth, img.naturalHeight, 1)); done([Math.max(LEAST[0], snap(img.naturalWidth * k)), Math.max(LEAST[1], snap(img.naturalHeight * k) + 40)]); };
+      img.onerror = () => { clearTimeout(stop); done(NOTE); };
+      img.src = assetUrl(path);
+    });
+  }
+
   #label(thing, title, name) {
     form(title, [{ name: 'label', label: name, value: thing.label || '' }], t('Save'), async ({ label }) => { if (label) thing.label = label; else delete thing.label; this.#commit(); });
   }
@@ -258,8 +394,9 @@ export class BoardsView {
     n.text = text.value;
     this.cards.get(n.id)?.classList.remove('writing');
     this.cards.get(n.id)?.removeAttribute('data-key');
-    if (fresh && !n.text.trim()) { this.board.nodes = this.board.nodes.filter(x => x !== n); this.picked.delete(n.id); this.board.edges = this.board.edges.filter(e => e.fromNode !== n.id && e.toNode !== n.id); }
+    if (fresh && !n.text.trim() && !shapeOf(n)) { this.board.nodes = this.board.nodes.filter(x => x !== n); this.picked.delete(n.id); this.board.edges = this.board.edges.filter(e => e.fromNode !== n.id && e.toNode !== n.id); }
     this.#commit();
+    this.target();
   }
 
   open(id) {
@@ -271,10 +408,12 @@ export class BoardsView {
     else if (n.type === 'file') {
       if (app.index.boards.has(n.file)) app.openBoard(n.file);
       else if (app.index.notes.has(n.file)) app.openNote(n.file);
-      else if (app.index.assets.includes(n.file)) app.ask('vault.reveal', { path: n.file });
+      else if (app.index.assets.includes(n.file)) this.#openFile(n.file);
       else if (/\.md$/i.test(n.file)) app.addFile(n.file.replace(/\.md$/i, ''), '').then(() => this.paint());
     }
   }
+
+  #openFile(path) { if (OPENS.test(path)) this.app.ask('board.open', { path }); else this.app.ask('vault.reveal', { path }); }
 
   // --- Looking ---
 
@@ -287,6 +426,7 @@ export class BoardsView {
     this.surface.classList.toggle('far', k < 0.5);
     this.surface.style.setProperty('--far', `${Math.min(64, 15 / k)}px`);
     this.level.textContent = `${Math.round(k * 100)}%`;
+    this.#mapView();
     clearTimeout(this.camTimer);
     this.camTimer = setTimeout(() => {
       if (!this.file) return;
@@ -340,7 +480,25 @@ export class BoardsView {
     nodes.forEach((n, i) => { const el = this.#card(n); el.style.zIndex = n.type === 'group' ? 0 : i + 2; if (!el.parentNode) this.surface.insertBefore(el, this.wires); });
     this.#paintWires();
     this.hint.hidden = !this.board || nodes.length > 0;
+    this.map.draw(nodes, this.picked, tone);
+    this.map.show(this.mapOn && nodes.length > 0);
+    this.mapButton.setAttribute('aria-pressed', String(!!this.mapOn));
+    this.#mapView();
     this.#paintTools();
+    this.target();
+  }
+
+  #mapView() { if (this.stage.clientWidth) this.map.view(this.cam, this.stage.clientWidth, this.stage.clientHeight); }
+
+  // For the commands of the search box.
+  toggleMap() { this.#toggleMap(); }
+  shapes() { if (this.board) this.#shapeMenu(this.extra, null, null); }
+  selectAll() { if (!this.board) return; this.picked = new Set(this.board.nodes.map(x => x.id)); this.wire = null; this.paint(); }
+
+  #toggleMap() {
+    this.mapOn = !this.mapOn;
+    this.app.saveOwn('boardMap', JSON.stringify(this.mapOn));
+    this.paint();
   }
 
   paintState() {
@@ -369,11 +527,11 @@ export class BoardsView {
   #kind(n) {
     const { index } = this.app;
     if (n.type !== 'file') return ['text', 'group', 'link'].includes(n.type) ? n.type : 'other';
-    return index.notes.has(n.file) ? 'note' : index.boards.has(n.file) ? 'board' : index.assets.includes(n.file) ? (IMAGE.test(n.file) ? 'image' : 'file') : 'missing';
+    return index.notes.has(n.file) ? 'note' : index.boards.has(n.file) ? 'board' : index.assets.includes(n.file) ? (IMAGE.test(n.file) ? 'image' : /\.pdf$/i.test(n.file) ? 'pdf' : 'file') : 'missing';
   }
 
   #card(n) {
-    const kind = this.#kind(n), { index, state } = this.app, name = this.name(n), words = KINDS[kind];
+    const kind = this.#kind(n), { index, state } = this.app, name = this.name(n), shape = shapeOf(n), words = shape ? SHAPE_NAMES[shape].toLowerCase() : KINDS[kind];
     let el = this.cards.get(n.id);
     if (!el) {
       el = h('div', { 'data-id': n.id, tabindex: '0', role: 'button' }, h('p', { class: 'card-name' }), h('div', { class: 'card-body reader', inert: true }),
@@ -381,10 +539,12 @@ export class BoardsView {
       this.cards.set(n.id, el);
     }
     const writing = this.writing?.n.id === n.id, color = tone(n.color);
-    el.className = `card of-${kind}${this.picked.has(n.id) ? ' on' : ''}${kind === 'note' && n.file === state.current ? ' here' : ''}${writing ? ' writing' : ''}${color ? ' toned' : ''}`;
+    el.className = `card of-${kind}${shape ? ` shape shape-${shape}` : ''}${this.picked.has(n.id) ? ' on' : ''}${kind === 'note' && n.file === state.current ? ' here' : ''}${writing ? ' writing' : ''}${color ? ' toned' : ''}`;
     el.setAttribute('aria-pressed', String(this.picked.has(n.id)));
     el.setAttribute('aria-label', `${name}, ${words}`);
     if (color) el.style.setProperty('--tone', color); else el.style.removeProperty('--tone');
+    let outline = el.querySelector(':scope > .outline');
+    if (POINTS[shape]) { if (!outline) el.prepend(outline = svg('svg', { class: 'outline', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('polygon', { 'vector-effect': 'non-scaling-stroke' }))); outline.firstChild.setAttribute('points', POINTS[shape]); } else outline?.remove();
     this.#place(el, n);
     $('.card-name', el).textContent = name;
     // The body is drawn again only when what it shows has changed.
@@ -394,15 +554,24 @@ export class BoardsView {
     const body = $('.card-body', el), say = text => body.replaceChildren(h('p', { class: 'hint', text }));
     body.inert = true;
     if (kind === 'note') this.#drawNote(body, note, n.subpath);
-    else if (kind === 'text') { body.innerHTML = render(n.text, this.app.reading(this.file.path)); if (!body.childElementCount) say(t('Press Enter to write.')); }
+    else if (kind === 'text') { body.innerHTML = render(n.text, this.app.reading(this.file.path)); if (!body.childElementCount && !shape) say(t('Press Enter to write.')); }
     else if (kind === 'image') { const url = assetUrl(n.file); if (url) body.replaceChildren(h('img', { src: url, alt: name })); else say(n.file); }
     else if (kind === 'board') say(count(index.boards.get(n.file).cards.length, 'card'));
     else if (kind === 'missing') say(t`${n.file} is not in this vault any more.`);
     else if (kind === 'link') say(n.url);
-    else if (kind === 'file') say(folderOf(n.file) || t('File of this vault'));
+    else if (kind === 'pdf' || kind === 'file') this.#drawFile(body, n.file, kind);
     else if (kind === 'other') say(t('Ephemeris cannot show this card. It is kept in the file.'));
     else body.replaceChildren();
     return el;
+  }
+
+  // A picture of the first page, made by Quick Look. Its kind and folder when there is none.
+  #drawFile(body, path, kind) {
+    const words = h('p', { class: 'hint', text: [kind === 'pdf' && t('PDF document'), folderOf(path) || t('File of this vault')].filter(Boolean).join(', ') }), url = OPENS.test(path) && thumbUrl(path);
+    if (!url) { body.replaceChildren(words); return; }
+    const img = h('img', { src: url, alt: '' });
+    img.addEventListener('error', () => img.replaceWith(words), { once: true });
+    body.replaceChildren(img);
   }
 
   #drawNote(body, note, subpath) {
@@ -443,20 +612,88 @@ export class BoardsView {
     else if (edge) {
       const ends = [edge.fromNode, edge.toNode].map(id => this.#node(id)).map(n => (n ? this.name(n) : '?'));
       say = t`${ends[0]} connected to ${ends[1]}`;
-      rows = [button(edge.label ? t('Change label') : t('Add label'), () => this.#label(edge, t('Label of the connection'), t('Label'))), button(t('Turn around'), () => { Object.assign(edge, { fromNode: edge.toNode, toNode: edge.fromNode }); [edge.fromSide, edge.toSide] = [edge.toSide, edge.fromSide]; for (const k of ['fromSide', 'toSide']) if (!edge[k]) delete edge[k]; this.#commit(); }),
-        button(edge.toEnd === 'none' ? t('Show arrow') : t('Hide arrow'), () => { if (edge.toEnd === 'none') delete edge.toEnd; else edge.toEnd = 'none'; this.#commit(); }), button(t('Remove'), () => this.remove())];
+      rows = this.#edgeItems(edge).filter(i => i && i !== '-').map(i => button(i.label, i.run));
     } else if (nodes.length) {
-      const colour = button(t('Colour'), () => menu(colour, [{ label: t('No colour'), run: () => this.#paintTone('') }, ...Object.entries(TONES).map(([v, label]) => ({ label, run: () => this.#paintTone(v) }))]), { 'aria-haspopup': 'menu' });
+      const colour = button(t('Colour'), () => this.#colourMenu(colour), { 'aria-haspopup': 'menu' }), lined = button(t('Align'), () => this.#alignMenu(lined), { 'aria-haspopup': 'menu' });
+      const shaper = button(t('Shape'), () => this.#shapeMenu(shaper, only), { 'aria-haspopup': 'menu' }), first = only && this.#first(only, kind);
       say = only ? this.name(only) : count(nodes.length, 'card');
-      const first = { note: t('Open note'), board: t('Open board'), text: t('Write'), group: t('Rename'), link: t('Open link'), image: t('Show in Finder'), file: t('Show in Finder'), missing: /\.md$/i.test(only?.file || '') ? t('Write it again') : '' }[kind];
-      rows = [first && button(first, () => this.open(only.id)), kind === 'text' && button(t('Turn into a note'), () => this.#toNote(only)), only && button(t('Connect'), () => this.#link(only.id), { tip: t('Connect'), keys: 'C' }),
-        nodes.length > 1 && button(t('Group'), () => this.group()), colour, button(nodes.length > 1 ? t('Take them off') : kind === 'text' || kind === 'group' ? t('Remove') : t('Take off'), () => this.remove(), { tip: kind === 'note' ? t('The note stays in the vault') : null })];
+      rows = [first && button(first, () => this.open(only.id)), kind === 'text' && !shapeOf(only) && button(t('Turn into a note'), () => this.#toNote(only)), only && button(t('Connect'), () => this.#link(only.id), { tip: t('Connect'), keys: 'C' }),
+        nodes.length > 1 && button(t('Group'), () => this.group()), nodes.length > 1 && lined, colour, kind === 'text' && shaper, button(t('Duplicate'), () => this.duplicate(), { keys: '⌘D' }),
+        button(this.#removeWords(nodes, kind), () => this.remove(), { tip: kind === 'note' ? t('The note stays in the vault') : null })];
     }
     this.tools.hidden = !rows.length || !!this.writing;
     this.tools.replaceChildren(h('p', { role: this.linking ? 'status' : null, text: say }), ...rows.filter(Boolean));
     if (focused) [...this.tools.querySelectorAll('button')].find(b => b.textContent === focused)?.focus();
     this.stage.classList.toggle('linking', !!this.linking);
     this.side(true);
+  }
+
+  #chosen() { return this.board?.nodes.filter(n => this.picked.has(n.id)) || []; }
+
+  // The first thing a card does, as on Enter and on a double click.
+  #first(n, kind) {
+    if (['image', 'pdf', 'file'].includes(kind)) return OPENS.test(n.file) ? t('Open') : t('Show in Finder');
+    return { note: t('Open note'), board: t('Open board'), text: t('Write'), group: t('Rename'), link: t('Open link'), missing: /\.md$/i.test(n.file || '') ? t('Write it again') : '' }[kind] || '';
+  }
+
+  #removeWords(nodes, kind) { return nodes.length > 1 ? t('Take them off') : kind === 'text' || kind === 'group' ? t('Remove') : t('Take off'); }
+
+  #edgeItems(edge) {
+    return [
+      { label: edge.label ? t('Change label') : t('Add label'), run: () => this.#label(edge, t('Label of the connection'), t('Label')) },
+      { label: t('Turn around'), run: () => { Object.assign(edge, { fromNode: edge.toNode, toNode: edge.fromNode }); [edge.fromSide, edge.toSide] = [edge.toSide, edge.fromSide]; for (const k of ['fromSide', 'toSide']) if (!edge[k]) delete edge[k]; this.#commit(); } },
+      { label: edge.toEnd === 'none' ? t('Show arrow') : t('Hide arrow'), run: () => { if (edge.toEnd === 'none') delete edge.toEnd; else edge.toEnd = 'none'; this.#commit(); } },
+      { label: t('Remove'), keys: '⌫', run: () => this.remove() },
+    ];
+  }
+
+  // --- Menus ---
+
+  #colourMenu(anchor) {
+    const tones = (value, label) => ({ label, run: () => this.#paintTone(value) });
+    menu(anchor, [tones('', t('No colour')), ...Object.entries(TONES).map(([v, label]) => tones(v, label))]);
+  }
+
+  // The shape of a written card, or a new shape when there is no card.
+  #shapeMenu(anchor, n = null, at = null) {
+    const now = n && shapeOf(n);
+    menu(anchor, [n && { label: t('Rectangle'), checked: !now, run: () => { setShape(n, null); this.#commit(); } },
+      ...Object.entries(SHAPE_NAMES).map(([shape, label]) => ({ label, checked: n ? now === shape : undefined, run: () => { if (n) { setShape(n, shape); this.#commit(); } else this.addShape(shape, at); } }))]);
+  }
+
+  #alignMenu(anchor) {
+    const few = this.#chosen().length < 3;
+    menu(anchor, [...ALIGN.map(how => ({ label: ALIGN_NAMES[how], run: () => this.#arrange(nodes => align(nodes, how)) })), '-',
+      { label: t('Space evenly across'), disabled: few, run: () => this.#arrange(nodes => spread(nodes, 'x')) },
+      { label: t('Space evenly down'), disabled: few, run: () => this.#arrange(nodes => spread(nodes, 'y')) }]);
+  }
+
+  // What can be added at a place of the board, or in the middle of the view when there is no place.
+  #addItems(at, anchor) {
+    return [{ label: t('Add a shape...'), run: () => this.#shapeMenu(anchor, null, at) }, { label: t('Add a web link...'), run: () => this.addLink(at) },
+      isNative && { label: t('Add pictures or files...'), run: () => this.addFiles(at) }];
+  }
+
+  // The menu of a right click, or of ⇧F10: on a card, on a connection, or on an empty place.
+  #menu(anchor, el, at) {
+    const edge = el?.dataset?.wire && this.board.edges.find(e => e.id === el.dataset.wire), n = !edge && el?.closest?.('.card') && this.#node(el.closest('.card').dataset.id);
+    if (edge) { this.picked.clear(); this.wire = edge.id; this.paint(); menu(anchor, this.#edgeItems(edge)); return; }
+    if (!n) {
+      menu(anchor, [{ label: t('Add a note here...'), run: () => this.addNote(at) }, { label: t('Write a card here'), run: () => this.addText(at) }, ...this.#addItems(at, anchor),
+        { label: t('Paste'), keys: '⌘V', disabled: !isNative && !this.clip, run: () => { this.pasteAt = at; if (!isNative) { this.pasted({ cards: this.clip }); return; } this.stage.focus({ preventScroll: true }); this.target(); this.app.ask('edit.paste'); } }, '-',
+        { label: t('Select all'), keys: '⌘A', disabled: !this.board.nodes.length, run: () => { this.picked = new Set(this.board.nodes.map(x => x.id)); this.wire = null; this.paint(); } },
+        { label: t('Show the whole board'), keys: '0', run: () => this.whole() }, ...(tiny.matches ? [] : [{ label: this.mapOn ? t('Hide the map') : t('Show the map'), run: () => this.#toggleMap() }])]);
+      return;
+    }
+    if (!this.picked.has(n.id)) { this.picked = new Set([n.id]); this.wire = null; this.paint(); }
+    const nodes = this.#chosen(), only = nodes.length === 1 && nodes[0], kind = only && this.#kind(only), first = only && this.#first(only, kind);
+    menu(anchor, [first && { label: first, keys: '↩', run: () => this.open(only.id) }, kind === 'text' && !shapeOf(only) && { label: t('Turn into a note'), run: () => this.#toNote(only) },
+      ['image', 'pdf', 'file'].includes(kind) && OPENS.test(only.file) && { label: t('Show in Finder'), run: () => this.app.ask('vault.reveal', { path: only.file }) },
+      only && { label: t('Connect'), keys: 'C', run: () => this.#link(only.id) }, nodes.length > 1 && { label: t('Group'), run: () => this.group() }, '-',
+      { label: t('Duplicate'), keys: '⌘D', run: () => this.duplicate() }, { label: t('Copy'), keys: '⌘C', run: () => this.copy() }, '-',
+      { label: t('Colour...'), run: () => this.#colourMenu(anchor) }, kind === 'text' && { label: t('Shape...'), run: () => this.#shapeMenu(anchor, only) }, nodes.length > 1 && { label: t('Align...'), run: () => this.#alignMenu(anchor) },
+      { label: t('Bring to front'), run: () => { layer(this.board, this.picked, true); this.#commit(); } }, { label: t('Send to back'), run: () => { layer(this.board, this.picked, false); this.#commit(); } }, '-',
+      { label: this.#removeWords(nodes, kind), keys: '⌫', run: () => this.remove() }]);
   }
 
   // Connecting without a mouse drag: the next card that is chosen is the other end.
@@ -493,7 +730,8 @@ export class BoardsView {
 
   // --- Mouse ---
 
-  #at(e) { const box = this.stage.getBoundingClientRect(), { x, y, k } = this.cam; return [(e.clientX - box.left - x) / k, (e.clientY - box.top - y) / k]; }
+  #at(e) { return this.#atPoint(e.clientX, e.clientY); }
+  #atPoint(left, top) { const box = this.stage.getBoundingClientRect(), { x, y, k } = this.cam; return [(left - box.left - x) / k, (top - box.top - y) / k]; }
 
   #listen() {
     const { stage } = this;
@@ -515,7 +753,18 @@ export class BoardsView {
       else this.#aim({ x: this.cam.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX), y: this.cam.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) });
     }, { passive: false });
     pinch(stage, (by, x, y) => { const box = stage.getBoundingClientRect(); this.zoom(by, x - box.left, y - box.top, false); });
-    stage.addEventListener('focusin', e => { const n = this.#node(e.target.dataset?.id); if (n && !this.grab && e.target.matches(':focus-visible')) this.#reveal(n); });
+    stage.addEventListener('focusin', e => { const n = this.#node(e.target.dataset?.id); if (n && !this.grab && e.target.matches(':focus-visible')) this.#reveal(n); this.target(); });
+    stage.addEventListener('focusout', () => setTimeout(() => this.target()));
+    // Where a paste lands: under the pointer while it is over the board.
+    stage.addEventListener('pointermove', e => { this.pointer = this.#at(e); });
+    stage.addEventListener('pointerleave', () => { this.pointer = null; });
+    stage.addEventListener('contextmenu', e => {
+      if (!this.board || e.target.closest('.writing')) return;
+      e.preventDefault();
+      this.finish();
+      // A captured pointer reports the board itself, so the card is looked up by its place.
+      this.#menu({ x: e.clientX, y: e.clientY }, document.elementFromPoint(e.clientX, e.clientY), this.#at(e));
+    });
     stage.addEventListener('keydown', e => this.#key(e));
     // On the whole page: a click outside the board must not stop undo from working.
     document.addEventListener('keydown', e => {
@@ -523,22 +772,24 @@ export class BoardsView {
       e.preventDefault();
       if (e.shiftKey) this.redo(); else this.undo();
     });
-    // Notes dragged from the file list.
-    const own = e => e.dataTransfer?.types.includes('application/x-ephemeris-file') && this.board;
+    // Notes dragged from the file list, files from the Finder (the Mac side copies them), web links from a browser.
+    const own = e => this.board && ['application/x-ephemeris-file', 'text/uri-list', ...(isNative ? ['Files'] : [])].some(type => e.dataTransfer?.types.includes(type));
     stage.addEventListener('dragover', e => { if (own(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; stage.classList.add('drop'); } });
     stage.addEventListener('dragleave', e => { if (!stage.contains(e.relatedTarget)) stage.classList.remove('drop'); });
     stage.addEventListener('drop', e => {
       stage.classList.remove('drop');
       if (!own(e)) return;
       e.preventDefault();
-      const path = e.dataTransfer.getData('application/x-ephemeris-file');
-      if (path !== this.file.path && this.app.file(path)) this.addFile(path, this.#at(e));
+      const path = e.dataTransfer.getData('application/x-ephemeris-file'), links = e.dataTransfer.getData('text/uri-list').split(/\r?\n/).filter(l => !l.startsWith('#')).map(webAddress).filter(Boolean);
+      if (path) { if (path !== this.file.path && this.app.file(path)) this.addFile(path, this.#at(e)); }
+      else if (!e.dataTransfer.types.includes('Files') && links.length) this.pasted({ text: links[0] }, this.#at(e));
     });
   }
 
   #down(e) {
     if (!this.board || (e.button !== 0 && e.button !== 1)) return;
-    const { target } = e, el = target.closest('.card'), n = el && this.#node(el.dataset.id);
+    const { target } = e, el = target.closest('.card');
+    let n = el && this.#node(el.dataset.id);
     if (el?.classList.contains('writing')) return;
     this.finish();
     this.stage.setPointerCapture(e.pointerId);
@@ -556,6 +807,14 @@ export class BoardsView {
     grab.was = this.picked.has(n.id);
     this.wire = null;
     if (e.shiftKey) { if (!grab.was) this.picked.add(n.id); } else if (!grab.was) this.picked = new Set([n.id]);
+    if (e.altKey && !target.matches('.grip')) {
+      // ⌥ drag: the copies move, the cards stay.
+      const part = cardsOf(this.board, this.picked), made = addCards(this.board, part, 0, 0);
+      this.picked = new Set(made);
+      grab.n = n = this.#node(made[part.nodes.findIndex(x => x.id === n.id)]);
+      grab.was = grab.copied = true;
+      this.paint();
+    }
     if (target.matches('.grip')) Object.assign(grab, { kind: 'size', size: [n.width, n.height] });
     else {
       // A group takes along the cards that lie inside it.
@@ -563,7 +822,7 @@ export class BoardsView {
       for (const g of [...set]) if (g.type === 'group') for (const x of inside(g, this.board.nodes)) set.add(x);
       Object.assign(grab, { kind: 'move', from: [...set].map(x => [x, x.x, x.y]) });
     }
-    el.focus({ preventScroll: true });
+    this.cards.get(n.id)?.focus({ preventScroll: true });
     this.paint();
   }
 
@@ -622,6 +881,8 @@ export class BoardsView {
       this.board.nodes = [...this.board.nodes.filter(n => !moved.has(n)), ...this.board.nodes.filter(n => moved.has(n))];
     }
     if (['move', 'size'].includes(g.kind) && g.moved) { this.#commit(); return; }
+    // ⌥ click without a drag: no copy.
+    if (g.copied) { this.board = parseBoard(this.read); this.picked = new Set(); this.paint(); return; }
     if (g.kind === 'move') { if (e.shiftKey) { if (g.was) this.picked.delete(g.n.id); } else this.picked = new Set([g.n.id]); this.paint(); return; }
     if (g.kind === 'pan' && !g.moved && (this.picked.size || this.wire)) { this.picked.clear(); this.wire = null; }
     if (g.kind === 'pan' || g.kind === 'frame') this.paint();
@@ -632,7 +893,26 @@ export class BoardsView {
   #key(e) {
     if (!this.board || this.writing || e.altKey) return;
     const id = e.target.dataset.id, edge = e.target.dataset.wire, mod = e.metaKey || e.ctrlKey, arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (mod) { if (e.key.toLowerCase() !== 'a') return; this.picked = new Set(this.board.nodes.map(n => n.id)); this.wire = null; this.paint(); e.preventDefault(); return; }
+    if (mod) {
+      const key = e.key.toLowerCase();
+      // As with the arrows: the card that holds the keyboard is the one meant, when it is not chosen yet.
+      if (id && !this.picked.has(id) && ['d', 'c', 'x'].includes(key) && !e.shiftKey) { this.picked = new Set([id]); this.wire = null; this.paint(); }
+      if (key === 'a') { this.picked = new Set(this.board.nodes.map(n => n.id)); this.wire = null; this.paint(); } else if (e.shiftKey || !this.picked.size && key !== 'v') return;
+      else if (key === 'd') this.duplicate();
+      else if (key === 'c') this.copy();
+      else if (key === 'x') { this.copy(); this.remove(); }
+      // In the app ⌘V goes through Edit > Paste, where the Mac side reads the clipboard.
+      else if (key === 'v' && !isNative) { if (this.clip) this.pasted({ cards: this.clip }); else navigator.clipboard?.readText().then(text => this.pasted({ text }), () => {}); }
+      else return;
+      e.preventDefault();
+      return;
+    }
+    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+      const box = (this.cards.get(id) || e.target).getBoundingClientRect(), n = this.#node(id);
+      this.#menu(id || edge ? e.target : { x: box.left + box.width / 2, y: box.top + box.height / 2 }, e.target, n ? [n.x + n.width / 2, n.y + n.height / 2] : this.#middle());
+      e.preventDefault();
+      return;
+    }
     if (arrow && id) {
       if (!this.picked.has(id)) this.picked = new Set([id]);
       const by = e.shiftKey ? STEP * 5 : STEP, set = new Set(this.board.nodes.filter(n => this.picked.has(n.id)));

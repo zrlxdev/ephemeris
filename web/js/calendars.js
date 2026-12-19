@@ -12,6 +12,8 @@ export class Calendars extends EventTarget {
   hidden = new Set();
   synced = null;
   #cache = new Map();
+  #busy = null;
+  #again = 0;
 
   async start(boot) {
     this.access = boot.access;
@@ -46,11 +48,21 @@ export class Calendars extends EventTarget {
     if (answer.text) feed.data = parseIcs(answer.text);
   }
 
-  async refreshFeeds() {
+  // One round at a time. When the network was missing (the Mac had just woken up, say), another round comes a minute later,
+  // and the Mac also says when the network is back: the message does not stay until the next quarter of an hour.
+  refreshFeeds() {
+    this.#busy ??= this.#refresh().finally(() => { this.#busy = null; });
+    return this.#busy;
+  }
+
+  async #refresh() {
+    let passing = false;
     await Promise.all(this.feeds.map(async feed => {
-      try { this.#take(feed, await call('feed.refresh', { id: feed.id })); } catch (e) { feed.state = 'error'; feed.error = e.message; }
+      try { const answer = await call('feed.refresh', { id: feed.id }); passing ||= !!answer.retry; this.#take(feed, answer); } catch (e) { feed.state = 'error'; feed.error = e.message; }
     }));
     this.synced = new Date();
+    clearTimeout(this.#again);
+    if (passing) this.#again = setTimeout(() => this.refreshFeeds(), 60000);
     this.changed();
   }
 

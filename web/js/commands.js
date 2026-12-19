@@ -7,6 +7,8 @@ import { LAYOUTS } from './layouts.js';
 import { layoutName } from './galaxy-view.js';
 import { versionsDialog } from './versions.js';
 import { current, keys, t } from './words.js';
+import { isNative } from './bridge.js';
+import { tiny } from './panels.js';
 
 export function commandsOf(app) {
   const note = run => () => run(app, app.state.current), file = run => () => run(app, app.subject), galaxy = run => () => { app.show('map'); run(app.map); };
@@ -18,6 +20,7 @@ export function commandsOf(app) {
     { id: 'board.new', label: t('New board'), key: '⇧⌘B', run: () => newBoard(app) },
     { id: 'event.new', label: t('New event'), key: '⇧⌘E', run: () => app.days.create() },
     { id: 'calendars', label: t('Setup: calendars, holidays, notes'), key: '⌘,', run: () => setupDialog(app) },
+    { id: 'view.home', label: t('Show home'), key: '⇧⌘H', run: () => app.show('home') },
     { id: 'go.home', label: t('Open the home note'), run: () => app.openHome() },
     { id: 'go.tasks', label: t('Show open tasks'), run: () => app.openTasks() },
     { id: 'view.notes', label: t('Show notes'), key: '⌘2', run: () => app.show('notes') },
@@ -25,6 +28,15 @@ export function commandsOf(app) {
     { id: 'view.calendar', label: t('Show calendar'), key: '⌘3', run: () => app.show('calendar') },
     { id: 'view.boards', label: t('Show boards'), key: '⌘4', run: () => app.show('boards') },
     { id: 'view.library', label: t('Show library: list, cards, status'), key: '⌘5', run: () => app.show('library') },
+    // On the board on screen.
+    { id: 'board.note', label: t('Board: add a note'), board: true, run: () => app.boards.addNote() },
+    { id: 'board.text', label: t('Board: write a card'), board: true, run: () => app.boards.addText() },
+    { id: 'board.shape', label: t('Board: add a shape'), board: true, run: () => app.boards.shapes() },
+    { id: 'board.link', label: t('Board: add a web link'), board: true, run: () => app.boards.addLink() },
+    ...(isNative ? [{ id: 'board.files', label: t('Board: add pictures or files'), board: true, run: () => app.boards.addFiles() }] : []),
+    { id: 'board.all', label: t('Board: select every card'), board: true, run: () => app.boards.selectAll() },
+    { id: 'board.whole', label: t('Board: show the whole board'), board: true, run: () => app.boards.whole() },
+    { id: 'board.map', label: t('Board: show or hide the map'), board: true, wide: true, run: () => app.boards.toggleMap() },
     { id: 'note.around', label: t('Explore around this note'), key: '⇧⌘G', note: true, run: () => app.explore(app.state.current) },
     { id: 'galaxy.info', label: t('Show or hide galaxy info'), key: 'H', run: galaxy(map => map.keep({ info: !map.settings.info })) },
     { id: 'galaxy.motion', label: t('Pause or resume the orbits'), key: t('Space'), run: galaxy(map => map.keep({ paused: !map.settings.paused })) },
@@ -36,6 +48,7 @@ export function commandsOf(app) {
     { id: 'note.mode', label: t('Switch between read and write'), key: '⌘E', run: () => app.setMode(app.state.mode === 'read' ? 'write' : 'read', true) },
     { id: 'note.star', label: t('Add to or remove from favourites'), key: '⇧⌘D', file: true, run: () => app.sidebar.star(app.subject) },
     { id: 'section.new', label: t('New section in the side bar'), run: () => sectionDialog(app) },
+    { id: 'collection.new', label: t('New collection'), run: () => app.collections.edit() },
     { id: 'note.rename', label: t('Rename note'), key: '⌘R', note: true, run: note(renameDialog) },
     { id: 'note.move', label: t('Move note to a folder'), key: '⇧⌘M', note: true, run: note(moveDialog) },
     { id: 'note.board', label: t('Add note to a board'), note: true, run: note(boardDialog) },
@@ -56,11 +69,12 @@ export function commandsOf(app) {
     { id: 'language', label: current() === 'fr' ? 'Switch to English' : 'Passer en français', run: () => app.setLanguage(current() === 'fr' ? 'en' : 'fr') },
     { id: 'shortcuts', label: t('Keyboard shortcuts'), key: '⌘/', run: () => shortcuts(app) },
     { id: 'find', label: t('Find'), key: '⌘K', silent: true, run: () => app.find() },
+    { id: 'find.commands', label: t('Run a command'), key: '⇧⌘P', silent: true, run: () => app.find('>') },
   ];
 }
 
 // Whether a command has what it needs at this moment.
-export const able = (app, c) => (!c.note || !!app.note) && (!c.file || !!app.file(app.subject));
+export const able = (app, c) => (!c.note || !!app.note) && (!c.file || !!app.file(app.subject)) && (!c.board || (app.state.view === 'boards' && !!app.boards.board)) && (!c.wide || !tiny.matches);
 
 function shortcuts(app) {
   const more = [[t('In the side bar: go to a row'), t('Arrows, Home, End, a letter')], [t('In the side bar: change the order'), '⌥↑, ⌥↓'], [t('Bold, italic, link while writing'), '⌘B, ⌘I, ⌘L'], [t('Nest a list item'), 'Tab, ⇧Tab']];
@@ -72,7 +86,7 @@ function shortcuts(app) {
 const BOUND = { k: 'find', n: 'note.new', d: 'note.today', e: 'note.mode', r: 'note.rename', 1: 'view.map', 2: 'view.notes', 3: 'view.calendar', 4: 'view.boards', 5: 'view.library', ',': 'calendars', '/': 'shortcuts', '[': 'nav.back', ']': 'nav.forward', '\\': 'panel.files' };
 export function browserKeys(app) {
   addEventListener('keydown', e => {
-    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || !BOUND[e.key]) return;
+    if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || !BOUND[e.key]) return;
     e.preventDefault();
     app.run(BOUND[e.key]);
   });
